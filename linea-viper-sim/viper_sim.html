@@ -1,0 +1,451 @@
+<title>Linea Viper Sim</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: arena (track + robot + sensor strip) on the left, sketch editor and tool tabs on the right */
+:root{--bg:#EEF1F4;--panel:#FFFFFF;--sunk:#F5F7F9;--ink:#141A21;--muted:#59636F;--line:#D3D9E0;--accent:#D4261C;--accent-ink:#FFFFFF;--ok:#17803D;--bad:#B42318;--warn:#9A5B00;
+--f-h:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-b:"Inter","Segoe UI",system-ui,sans-serif;--f-m:"JetBrains Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1216;--panel:#161C22;--sunk:#11161B;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;--ok:#4ADE80;--bad:#F87171;--warn:#FBBF24;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0E1216;--panel:#161C22;--sunk:#11161B;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;--ok:#4ADE80;--bad:#F87171;--warn:#FBBF24;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-b)}
+.wrap{max-width:1400px;margin:0 auto;padding-block:18px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+h1{font:700 26px/1.1 var(--f-h);margin:0;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:80ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{font:600 13px/1 var(--f-b);padding:9px 12px;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input[type=number]{font:500 13px var(--f-b);color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:7px 8px;min-width:0}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+canvas#arena{display:block;width:100%;height:auto;border-radius:8px;background:#fff;touch-action:none;border:1px solid var(--line)}
+.strip{display:flex;gap:3px;height:46px;align-items:flex-end;padding:6px;background:var(--sunk);border:1px solid var(--line);border-radius:8px}
+.strip i{flex:1;background:var(--ink);border-radius:2px;min-height:2px}
+.status{font:600 13px var(--f-b);padding:6px 10px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.status.ok{color:var(--ok);border-color:var(--ok)}.status.bad{color:var(--bad);border-color:var(--bad)}.status.run{color:var(--warn);border-color:var(--warn)}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{font:600 13px var(--f-b);border:0;background:none;color:var(--muted);padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+textarea#code{width:100%;min-height:440px;resize:vertical;font:12.5px/1.5 var(--f-m);font-variant-ligatures:none;tab-size:4;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre;overflow:auto}
+pre.out{margin:0;min-height:120px;max-height:260px;overflow:auto;font:12px/1.45 var(--f-m);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.hint{margin:0;color:var(--muted);font-size:12.5px}
+table.cal{border-collapse:collapse;font:12px var(--f-m);font-variant-numeric:tabular-nums}
+table.cal td,table.cal th{border:1px solid var(--line);padding:2px 5px;text-align:right}
+.scroll{overflow-x:auto}
+code{font:12px var(--f-m);background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.api li{margin:2px 0}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Linea Viper Sim</h1>
+  <p>Write the same Viper sketch you upload to the real robot, run it on a virtual Linea Viper (4, 8 or 16 sensors), and see if it finishes the track.</p>
+</header>
+<div class="grid">
+  <section class="card" aria-label="Arena">
+    <div class="row">
+      <label class="f" for="track">Track<select id="track"><option value="oval">Practice oval</option><option value="eight">Figure 8 (crossing, hard)</option><option value="sharp">Sharp 90° turns</option><option value="comp">Competition mix</option><option value="blank">Blank mat (draw)</option></select></label>
+      <span class="sep"></span>
+      <button class="btn" data-tool="pen" aria-pressed="false">Draw line</button>
+      <button class="btn" data-tool="erase" aria-pressed="false">Erase</button>
+      <button class="btn" data-tool="start" aria-pressed="false">Set start</button>
+      <button class="btn" data-tool="finish" aria-pressed="false">Set finish</button>
+      <label class="f" for="brush">Line mm<input id="brush" type="number" min="10" max="40" value="20" style="width:64px"></label>
+      <label class="btn" for="mat">Upload mat photo</label><input id="mat" class="vh" type="file" accept="image/*">
+      <label class="f" for="matW">Mat width mm<input id="matW" type="number" min="400" max="4000" value="1500" style="width:80px"></label>
+    </div>
+    <canvas id="arena" width="1500" height="1000" aria-label="Track mat with the robot"></canvas>
+    <div class="strip" id="strip" aria-label="Sensor readings"></div>
+    <div class="row">
+      <button class="btn pri" id="run">Run sketch</button>
+      <button class="btn" id="stop">Stop</button>
+      <button class="btn" id="reset">Reset</button>
+      <label class="f" for="speed">Playback<select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline">
+      <span class="status" id="status">Ready</span>
+    </div>
+    <p class="hint" id="toolHint">Pick a track, or draw your own: Draw line, then drag on the mat. Set start: click the start point and drag the way the robot faces.</p>
+  </section>
+  <section class="card" aria-label="Sketch and tools">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="code">Sketch</button>
+      <button role="tab" aria-selected="false" data-tab="robot">Robot</button>
+      <button role="tab" aria-selected="false" data-tab="cal">Calibrate</button>
+      <button role="tab" aria-selected="false" data-tab="serial">Serial monitor</button>
+      <button role="tab" aria-selected="false" data-tab="help">Commands</button>
+    </div>
+    <div data-panel="code"><textarea id="code" spellcheck="false" aria-label="Viper sketch"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="resetCode">Load example sketch</button><span class="hint">Same code as the real robot. <code>#include &lt;LINEAVIPER_X16.h&gt;</code> is fine here.</span></div></div>
+    <div data-panel="robot" hidden>
+      <div class="fields">
+        <label class="f" for="nS">Sensor board<select id="nS"><option value="4">Linea Viper X4</option><option value="8">Linea Viper X8</option><option value="16" selected>Linea Viper X16</option></select></label>
+        <label class="f" for="pitch">Sensor spacing mm<input id="pitch" type="number" min="4" max="30" step="0.5" value="8"></label>
+        <label class="f" for="ahead">Sensors ahead of wheels mm<input id="ahead" type="number" min="20" max="200" value="80"></label>
+        <label class="f" for="base">Wheel to wheel mm<input id="base" type="number" min="50" max="250" value="110"></label>
+        <label class="f" for="vmax">Top speed at PWM 255, mm/s<input id="vmax" type="number" min="200" max="4000" value="1200"></label>
+        <label class="f" for="tlim">Time limit s<input id="tlim" type="number" min="5" max="300" value="60"></label>
+      </div>
+      <p class="hint">Match these to your robot. Sensor 0 is the left end of the bar.</p>
+    </div>
+    <div data-panel="cal" hidden>
+      <p class="hint">Like the real robot: the sim puts the robot on the line and sweeps it left and right, recording the lowest (white) and highest (black) reading of every sensor. Copy the line into your sketch.</p>
+      <div class="row"><button class="btn pri" id="calRun">Run calibration sweep</button><button class="btn" id="calCopy">Copy line</button><button class="btn" id="calIns">Put it in my sketch</button></div>
+      <div class="scroll"><table class="cal" id="calTable"></table></div>
+      <pre class="out" id="calOut">Press "Run calibration sweep".</pre>
+    </div>
+    <div data-panel="serial" hidden><pre class="out" id="serial" style="max-height:520px;min-height:300px"></pre></div>
+    <div data-panel="help" hidden>
+      <p class="hint">Commands the sim understands (same names as the Linea Viper sketch):</p>
+      <ul class="api">
+        <li><code>robotSetup();</code> start the robot. <code>waitForOK();</code> waits for OK (Run does that here).</li>
+        <li><code>setCalibrationValues(min0..minN, max0..maxN);</code> white and black reading of each sensor.</li>
+        <li><code>trackLineColor(0);</code> 0 = black line on white, 1 = white line on black.</li>
+        <li><code>setTurnSpeedLeft(L, R, x);</code> <code>setTurnSpeedRight(L, R, x);</code> motor speeds the sim uses when the line is lost on that side.</li>
+        <li><code>LineaTrack(speed, Kp, Kd, ms);</code> follow the line with PID for ms milliseconds.</li>
+        <li><code>pidControl(speed, Kp, Kd);</code> one PID step (call it in <code>loop()</code>). <code>PID()</code> also works.</li>
+        <li><code>Motor(left, right);</code> PWM -255..255. <code>Stop();</code> <code>delay(ms);</code> <code>millis();</code></li>
+        <li><code>printSensorValues();</code> raw readings to the Serial monitor (<code>SerialSensor()</code> also works).</li>
+        <li>Sim extras: <code>readLine()</code> line position 0..(N-1)*1000, <code>readSensor(i)</code> calibrated 0..1000, <code>Serial.println()</code>.</li>
+      </ul>
+      <p class="hint">The sim copies how the commands behave as closely as it can; exact speeds and PID response on the real robot will differ a little. Tune on the real track too.</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EXAMPLE = `#include <LINEAVIPER_X16.h>
+
+void setup() {
+    // Initialize robot
+    robotSetup();
+
+    // Wait for OK button
+    waitForOK();
+
+    delay(500);
+    pinMode(signalPin, INPUT);
+
+    // Set calibration values
+    setCalibrationValues(
+        123, 55, 54, 54, 55, 51, 52, 55, 54, 51, 52, 54, 76, 56, 63, 66,  // Min
+        894, 863, 865, 849, 843, 827, 835, 841, 822, 802, 814, 809, 1006, 814, 841, 832 // Max
+    );
+
+    // Set turn speeds
+    setTurnSpeedLeft(70, 150, 50);
+    setTurnSpeedRight(150, 70, 50);
+
+    trackLineColor(0);
+
+    // Run program
+    Program1();
+}
+
+void loop() {
+    // Calibrate Robot First using SerialSensor(); then use Baud Rate of 115200 to check values
+    // printSensorValues();  // Was: SerialSensor()
+
+    // Test your Line Tracing Code using PID Function. Adjust Kp and Kd depends on your liking.
+    // pidControl(100, 0.08, 0.8);  // Was: PID()
+
+    // Uncomment code below to Stop Motors
+    Stop();
+
+    // Motor(100, 0);
+}
+
+void Program1() {
+      LineaTrack(80, 0.08, 0.5, 15000);
+}
+`;
+const MM_PX = 2;                                     // mat bitmap: 2 mm per pixel
+const mat = document.createElement("canvas"), mctx = mat.getContext("2d", { willReadFrequently: true });
+let MW = 1500, MH = 1000, gray = null;              // mat size mm, grayscale bitmap
+const S = { start: { x: 300, y: 240, th: 0 }, finish: null, tool: null, frames: [], playing: false, idx: 0, raf: 0,
+  cal: null, lastCalLine: "" };
+const cv = $("arena"), cx = cv.getContext("2d");
+
+/* ---------------- tracks ---------------- */
+function newMat(wmm, hmm) {
+  MW = wmm; MH = hmm; mat.width = Math.round(wmm / MM_PX); mat.height = Math.round(hmm / MM_PX);
+  mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, mat.width, mat.height);
+}
+function stroke(draw, wmm) {
+  mctx.save(); mctx.strokeStyle = "#111"; mctx.lineWidth = wmm / MM_PX; mctx.lineCap = "round"; mctx.lineJoin = "round";
+  mctx.beginPath(); draw(mctx); mctx.stroke(); mctx.restore();
+}
+const P = (v) => v / MM_PX;                         // mm -> mat px
+const TRACKS = {
+  oval: () => { newMat(1500, 1000); stroke((c) => { c.moveTo(P(400), P(240)); c.lineTo(P(1100), P(240)); c.arc(P(1100), P(500), P(260), -Math.PI / 2, Math.PI / 2);
+      c.lineTo(P(400), P(760)); c.arc(P(400), P(500), P(260), Math.PI / 2, Math.PI * 1.5); }, 20); return { x: 700, y: 240, th: 0 }; },
+  eight: () => { newMat(1500, 1000); stroke((c) => { for (let i = 0; i <= 400; i++) { const t = i / 400 * Math.PI * 2;
+      const x = 750 + 600 * Math.sin(t), y = 500 + 600 * Math.sin(t) * Math.cos(t) * 0.55; i ? c.lineTo(P(x), P(y)) : c.moveTo(P(x), P(y)); } }, 20);
+    return { x: 750, y: 500, th: Math.atan2(0.55, 1) }; },
+  sharp: () => { newMat(1500, 1000); mctx.save(); mctx.lineJoin = "miter"; mctx.restore();
+    const pts = [[240, 200], [1260, 200], [1260, 500], [1040, 500], [1040, 800], [800, 800], [800, 600], [560, 600], [560, 800], [240, 800]];
+    mctx.save(); mctx.strokeStyle = "#111"; mctx.lineWidth = P(20); mctx.lineJoin = "miter"; mctx.beginPath();
+    pts.forEach(([x, y], i) => i ? mctx.lineTo(P(x), P(y)) : mctx.moveTo(P(x), P(y))); mctx.closePath(); mctx.stroke(); mctx.restore();
+    return { x: 600, y: 200, th: 0 }; },
+  comp: () => { newMat(1500, 1000); stroke((c) => { c.moveTo(P(300), P(860)); c.lineTo(P(760), P(860));
+      c.bezierCurveTo(P(940), P(860), P(940), P(600), P(1120), P(600)); c.bezierCurveTo(P(1380), P(600), P(1380), P(140), P(1120), P(140));
+      c.lineTo(P(660), P(140)); c.lineTo(P(660), P(340)); c.lineTo(P(460), P(340)); c.lineTo(P(460), P(140));
+      c.bezierCurveTo(P(160), P(140), P(160), P(400), P(240), P(560)); c.bezierCurveTo(P(300), P(700), P(160), P(860), P(300), P(860)); }, 20);
+    return { x: 420, y: 860, th: 0 }; },
+  blank: () => { newMat(1500, 1000); return { x: 300, y: 500, th: 0 }; },
+};
+function loadTrack(name) { S.start = TRACKS[name](); S.finish = null; refreshGray(); resetRun(); }
+function refreshGray() {
+  const d = mctx.getImageData(0, 0, mat.width, mat.height).data; gray = new Uint8Array(mat.width * mat.height);
+  for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+  cv.width = mat.width * 2; cv.height = mat.height * 2; draw();
+}
+function darkAt(xmm, ymm) {                          // 0 white .. 1 black, 3x3 px spot (6 mm)
+  const px = Math.round(xmm / MM_PX), py = Math.round(ymm / MM_PX); let s = 0, n = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = px + dx, y = py + dy;
+    if (x >= 0 && y >= 0 && x < mat.width && y < mat.height) { s += gray[y * mat.width + x]; n++; } }
+  return n ? 1 - s / n / 255 : 0;
+}
+
+/* ---------------- robot model + Viper commands ---------------- */
+function cfg() {
+  const n = +$("nS").value, num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+  return { n, pitch: num("pitch", 8), ahead: num("ahead", 80), base: num("base", 110), vmax: num("vmax", 1200), tlim: num("tlim", 60) * 1000 };
+}
+function makeSim(c, record) {
+  const R = { x: S.start.x, y: S.start.y, th: S.start.th, vl: 0, vr: 0, pl: 0, pr: 0, t: 0, odo: 0,
+    min: new Array(c.n).fill(50), max: new Array(c.n).fill(950), color: 0, turnL: null, turnR: null, lastErr: 0, lastSide: 0,
+    lostFor: 0, done: null, frames: [], serial: [], calls: 0, lastT: -1, noteLost: false };
+  const sensorPos = (i) => { const off = (i - (c.n - 1) / 2) * c.pitch, fx = Math.cos(R.th), fy = Math.sin(R.th), lx = Math.sin(R.th), ly = -Math.cos(R.th);
+    return [R.x + fx * c.ahead - lx * off, R.y + fy * c.ahead - ly * off]; };       // sensor 0 on the robot's left
+  const raw = () => { const v = []; for (let i = 0; i < c.n; i++) { const [x, y] = sensorPos(i);
+    const wv = 42 + (i * 37) % 34, bv = 812 + (i * 53) % 170;                       // every sensor reads a bit differently
+    v.push(Math.round(wv + darkAt(x, y) * (bv - wv) + (Math.random() - 0.5) * 16)); } return v; };
+  const calib = (rv) => rv.map((r, i) => { let k = (r - R.min[i]) / Math.max(1, R.max[i] - R.min[i]); k = Math.min(1, Math.max(0, k)) * 1000;
+    return R.color ? 1000 - k : k; });
+  function guard() { if (R.t === R.lastT) { if (++R.calls > 300000) throw new Error("Your code keeps reading sensors without moving time forward. Add delay() or a motor command inside the loop."); }
+    else { R.lastT = R.t; R.calls = 0; } }
+  function log(s) { if (R.serial.length < 4000) R.serial.push(s); }
+  function step(ms) {
+    for (let k = 0; k < ms && !R.done; k++) {
+      const a = 1 - Math.exp(-1 / 40);                           // motor lag 40 ms
+      R.vl += (R.pl / 255 * c.vmax - R.vl) * a; R.vr += (R.pr / 255 * c.vmax - R.vr) * a;
+      const v = (R.vl + R.vr) / 2, w = (R.vl - R.vr) / c.base;   // y points down: right wheel faster = turn left
+      R.th += w / 1000; R.x += Math.cos(R.th) * v / 1000; R.y += Math.sin(R.th) * v / 1000; R.odo += Math.abs(v) / 1000; R.t++;
+      if (record && R.t % 10 === 0) R.frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, s: calib(raw()), l: R.pl, r: R.pr });
+      if (R.x < 0 || R.y < 0 || R.x > MW || R.y > MH) R.done = { ok: false, msg: "Robot drove off the mat at " + (R.t / 1000).toFixed(2) + " s" };
+      const fin = S.finish || S.start;
+      if (R.odo > 800 && Math.hypot(R.x - fin.x, R.y - fin.y) < 45) R.done = { ok: true, msg: (S.finish ? "Finished in " : "Lap done in ") + (R.t / 1000).toFixed(2) + " s" };
+      if (R.t >= c.tlim) R.done = { ok: false, msg: "Time limit reached (" + (c.tlim / 1000) + " s)" };
+    }
+    if (R.done) throw R.done;
+  }
+  function readLine() {
+    guard(); const s = calib(raw()); let sum = 0, wsum = 0, seen = false;
+    s.forEach((v, i) => { if (v > 200) seen = true; if (v > 50) { sum += v; wsum += v * i * 1000; } });
+    if (!seen) { R.lostFor++; return R.lastSide < 0 ? 0 : (c.n - 1) * 1000; }
+    R.lostFor = 0; const pos = wsum / sum; R.lastSide = pos < (c.n - 1) * 500 ? -1 : 1; return pos;
+  }
+  function pid(speed, kp, kd) {
+    const pos = readLine(), err = pos - (c.n - 1) * 500;
+    if (R.lostFor > 0 && (R.lastSide < 0 ? R.turnL : R.turnR)) { const t = R.lastSide < 0 ? R.turnL : R.turnR; motor(t[0], t[1]); }
+    else { const corr = kp * err + kd * (err - R.lastErr); motor(speed + corr, speed - corr); }
+    R.lastErr = err; step(2);
+  }
+  function motor(l, r) { R.pl = Math.max(-255, Math.min(255, +l || 0)); R.pr = Math.max(-255, Math.min(255, +r || 0)); }
+  const api = {
+    robotSetup() { motor(0, 0); log("[robot] setup done"); }, waitForOK() { log("[robot] OK pressed"); },
+    setCalibrationValues(...a) { const h = Math.floor(a.length / 2);
+      if (h !== c.n) log("[robot] " + a.length + " calibration values for a " + c.n + "-sensor board: using the first " + Math.min(h, c.n) + " min and max values");
+      for (let i = 0; i < c.n && i < h; i++) { R.min[i] = +a[i]; R.max[i] = +a[h + i]; } },
+    setTurnSpeedLeft(l, r) { R.turnL = [l, r]; }, setTurnSpeedRight(l, r) { R.turnR = [l, r]; },
+    trackLineColor(cc) { R.color = cc ? 1 : 0; },
+    LineaTrack(speed, kp, kd, ms) { const end = R.t + (+ms || 0); while (R.t < end) pid(+speed, +kp, +kd); },
+    pidControl(speed, kp, kd) { pid(+speed, +kp, +kd); }, PID(speed, kp, kd) { pid(+speed, +kp, +kd); },
+    printSensorValues() { guard(); log(raw().join("\t")); step(50); }, SerialSensor() { api.printSensorValues(); },
+    Motor: motor, Stop() { motor(0, 0); }, delay(ms) { step(Math.max(0, Math.round(+ms || 0))); }, delayMicroseconds() {},
+    millis() { return R.t; }, micros() { return R.t * 1000; }, readLine, readSensor(i) { guard(); return calib(raw())[i] || 0; },
+    pinMode() {}, digitalRead() { return 0; }, digitalWrite() {}, analogWrite() {}, analogRead() { return 0; },
+    signalPin: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, HIGH: 1, LOW: 0,
+    Serial: { begin() {}, print(x) { log(String(x)); }, println(x) { log(x === undefined ? "" : String(x)); }, available() { return 0; } },
+    abs: Math.abs, min: Math.min, max: Math.max, sqrt: Math.sqrt, pow: Math.pow, round: Math.round,
+    constrain: (x, a, b) => Math.min(b, Math.max(a, x)), map: (x, a, b, cc, d) => (x - a) * (d - cc) / (b - a) + cc,
+    __tick() { if (++R.ticks > 5e6) throw new Error("A while/for loop runs forever without waiting. Put delay() or a robot command inside it."); },
+  };
+  R.ticks = 0;
+  return { R, api, step, raw, calib, motor, sensorPos };
+}
+
+/* ---------------- Viper sketch (Arduino C++) -> JavaScript ---------------- */
+const TYPES = "(?:void|int|long|float|double|bool|boolean|byte|char|short|word|size_t|String|uint8_t|uint16_t|uint32_t|int8_t|int16_t|int32_t)";
+function transpile(src) {
+  let s = src.replace(/^\s*#include.*$/gm, "").replace(/^\s*#define\s+(\w+)\s+(.+)$/gm, "const $1 = $2;");
+  s = s.replace(new RegExp("^[ \\t]*(?:static\\s+|inline\\s+)*(?:unsigned\\s+)?" + TYPES + "\\s+\\w+\\s*\\([^)]*\\)\\s*;", "gm"), "");  // prototypes
+  s = s.replace(new RegExp("^([ \\t]*)(?:static\\s+|inline\\s+)*(?:unsigned\\s+)?" + TYPES + "\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*\\{", "gm"), (m, ind, name, params) => {
+    const ps = params.split(",").map((p) => p.trim()).filter((p) => p && p !== "void").map((p) => p.replace(/=.*$/, "").replace(/[&*\[\]]/g, " ").trim().split(/\s+/).pop());
+    return ind + "function " + name + "(" + ps.join(", ") + ") {";
+  });
+  s = s.replace(new RegExp("\\((?:unsigned\\s+)?" + TYPES + "\\)\\s*", "g"), "");                                             // casts
+  s = s.replace(new RegExp("\\b(?:const\\s+|static\\s+|volatile\\s+|unsigned\\s+|signed\\s+)*" + TYPES + "\\b(?:\\s*\\*)?\\s+(?=[A-Za-z_])", "g"), "let ");
+  s = s.replace(/\b(?:const\s+|static\s+|volatile\s+)*unsigned\s+(?=[A-Za-z_])/g, "let ");
+  s = s.replace(/let\s+(\w+)\s*\[\s*[^\]]*\]\s*=\s*\{([^}]*)\}/g, "let $1 = [$2]").replace(/let\s+(\w+)\s*\[\s*([^\]]+)\]\s*;/g, "let $1 = new Array($2).fill(0);");
+  s = s.replace(/\b(while|for)\s*\(([^{}]*?)\)\s*\{/g, "$1 ($2) { __tick();");
+  return s;
+}
+function compile(src, sim) {
+  const names = Object.keys(sim.api), js = transpile(src);
+  const f = new Function(...names, js + "\n;return {setup: typeof setup === 'function' ? setup : null, loop: typeof loop === 'function' ? loop : null};");
+  return f(...names.map((k) => sim.api[k]));
+}
+
+/* ---------------- run, record, play back ---------------- */
+function runSketch() {
+  stopPlay(); const c = cfg(), sim = makeSim(c, true), out = [];
+  let prog;
+  try { prog = compile($("code").value, sim); } catch (e) { return fail("Sketch error: " + e.message); }
+  if (!prog.setup && !prog.loop) return fail("No setup() or loop() found in the sketch.");
+  const t0 = performance.now(); let idle = 0;
+  try {
+    if (prog.setup) prog.setup();
+    while (prog.loop) {
+      const tb = sim.R.t; prog.loop(); if (sim.R.t === tb) sim.step(1);
+      idle = (sim.R.pl === 0 && sim.R.pr === 0 && Math.abs(sim.R.vl) + Math.abs(sim.R.vr) < 1) ? idle + 1 : 0;
+      if (idle > 1500) throw { ok: false, msg: "Robot stopped at " + (sim.R.t / 1000).toFixed(2) + " s (program ended)", stopped: true };
+      if (performance.now() - t0 > 6000) throw new Error("The simulation took too long. Check for loops that never end.");
+    }
+    throw { ok: false, msg: "Program ended at " + (sim.R.t / 1000).toFixed(2) + " s" };
+  } catch (e) {
+    S.frames = sim.R.frames; $("serial").textContent = sim.R.serial.join("\n") || "(nothing printed)";
+    S.result = e && e.msg ? { msg: e.msg, kind: e.ok ? "ok" : (e.stopped ? "" : "bad") } : { msg: "Error: " + (e && e.message ? e.message : e), kind: "bad" };
+    if (!(e && e.msg)) $("serial").textContent += "\n[error] " + (e && e.message ? e.message : e);
+  }
+  $("scrub").max = Math.max(0, S.frames.length - 1); $("scrub").value = 0; S.idx = 0;
+  if (S.frames.length > 1) play(); else { draw(); setStatus(S.result.msg, S.result.kind); }
+}
+function fail(msg) { setStatus(msg, "bad"); $("serial").textContent = msg; showTab("serial"); }
+function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
+function play() {
+  if (!S.frames.length) { draw(); return; }
+  S.playing = true; let last = performance.now();
+  const tick = (now) => { if (!S.playing) return; const sp = +$("speed").value; S.idx += (now - last) / 10 * sp; last = now;
+    if (S.idx >= S.frames.length - 1) { S.idx = S.frames.length - 1; S.playing = false; }
+    $("scrub").value = Math.floor(S.idx); draw(); if (S.playing) S.raf = requestAnimationFrame(tick); else if (S.result) setStatus(S.result.msg, S.result.kind); };
+  S.raf = requestAnimationFrame(tick);
+}
+function stopPlay() { S.playing = false; cancelAnimationFrame(S.raf); }
+function resetRun() { stopPlay(); S.frames = []; S.idx = 0; $("scrub").max = 0; setStatus("Ready"); draw(); }
+
+/* ---------------- drawing ---------------- */
+function draw() {
+  const k = cv.width / MW; cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingEnabled = true;
+  cx.drawImage(mat, 0, 0, cv.width, cv.height);
+  const fin = S.finish; cx.lineWidth = 3;
+  if (fin) { cx.strokeStyle = "#17803D"; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(fin.x * k, fin.y * k, 45 * k, 0, 7); cx.stroke(); cx.setLineDash([]);
+    cx.fillStyle = "#17803D"; cx.font = "600 " + Math.round(13 * k * 2) + "px Inter, sans-serif"; cx.fillText("FINISH", fin.x * k - 22 * k * 2, fin.y * k - 52 * k); }
+  const c = cfg(), fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null;
+  if (S.frames.length) { cx.strokeStyle = "rgba(212,38,28,.55)"; cx.lineWidth = 2; cx.beginPath();
+    for (let i = 0; i <= Math.floor(S.idx); i += 3) { const f = S.frames[i]; i ? cx.lineTo(f.x * k, f.y * k) : cx.moveTo(f.x * k, f.y * k); } cx.stroke(); }
+  const pose = fr || { x: S.start.x, y: S.start.y, th: S.start.th };
+  robot(pose, c, k, fr ? fr.s : null);
+  const strip = $("strip"); if (strip.children.length !== c.n) strip.replaceChildren(...Array.from({ length: c.n }, () => document.createElement("i")));
+  const vals = fr ? fr.s : new Array(c.n).fill(0); [...strip.children].forEach((b, i) => { b.style.height = Math.max(2, vals[i] / 1000 * 34) + "px"; });
+  if (fr) setStatusTime(fr.t);
+}
+function setStatusTime(t) { const el = $("status"); if (S.playing) { el.textContent = "Running " + (t / 1000).toFixed(2) + " s"; el.className = "status run"; } }
+function robot(p, c, k, vals) {
+  cx.save(); cx.translate(p.x * k, p.y * k); cx.rotate(p.th); cx.scale(k, k);
+  const half = c.base / 2, barW = (c.n - 1) * c.pitch + 10;
+  cx.fillStyle = "rgba(20,26,33,.82)"; cx.fillRect(-45, -half + 8, c.ahead + 20, c.base - 16);                // chassis
+  cx.fillStyle = "#222"; cx.fillRect(-18, -half - 6, 36, 12); cx.fillRect(-18, half - 6, 36, 12);               // wheels
+  cx.fillStyle = "#D4261C"; cx.fillRect(c.ahead - 6, -barW / 2, 12, barW);                                        // sensor bar
+  for (let i = 0; i < c.n; i++) { const off = (i - (c.n - 1) / 2) * c.pitch, v = vals ? vals[i] / 1000 : 0;
+    cx.fillStyle = v > 0.5 ? "#FFD23F" : "#fff"; cx.beginPath(); cx.arc(c.ahead, -off, 2.6, 0, 7); cx.fill(); }   // sensor 0 = left (-y)
+  cx.restore();
+}
+
+/* ---------------- calibration sweep ---------------- */
+function calibrate() {
+  const c = cfg(), sim = makeSim(c, false), R = sim.R, mn = new Array(c.n).fill(1e9), mx = new Array(c.n).fill(-1e9);
+  try { for (let t = 0; t < 3000; t++) { const a = Math.sin(t / 3000 * Math.PI * 4) * 0.7;
+      R.th = S.start.th + a; const v = sim.raw(); v.forEach((r, i) => { mn[i] = Math.min(mn[i], r); mx[i] = Math.max(mx[i], r); }); } } catch (e) { /* ignore */ }
+  S.cal = { mn, mx };
+  const line = "setCalibrationValues(\n    " + mn.join(", ") + ",  // Min\n    " + mx.join(", ") + " // Max\n);";
+  S.lastCalLine = line; $("calOut").textContent = line;
+  const rows = ["<tr><th>sensor</th>" + mn.map((_, i) => "<th>" + i + "</th>").join("") + "</tr>", "<tr><th>white (min)</th>" + mn.map((v) => "<td>" + v + "</td>").join("") + "</tr>",
+    "<tr><th>black (max)</th>" + mx.map((v) => "<td>" + v + "</td>").join("") + "</tr>"];
+  $("calTable").innerHTML = rows.join("");
+  const bad = mx.map((v, i) => v - mn[i] < 300 ? i : -1).filter((i) => i >= 0);
+  if (bad.length) $("calOut").textContent += "\n\nSensors " + bad.join(", ") + " never saw the line: put the start on the line and run the sweep again.";
+}
+function insertCal() {
+  if (!S.lastCalLine) calibrate();
+  const ta = $("code"), re = /setCalibrationValues\s*\([\s\S]*?\);/;
+  ta.value = re.test(ta.value) ? ta.value.replace(re, S.lastCalLine) : ta.value.replace(/robotSetup\(\);/, "robotSetup();\n    " + S.lastCalLine);
+  save(); showTab("code");
+}
+
+/* ---------------- UI ---------------- */
+function showTab(t) { document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== t; }); }
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+const HINTS = { pen: "Drag on the mat to draw the line.", erase: "Drag to erase.", start: "Click the start point on the line and drag the way the robot faces.", finish: "Click where the finish is. Without a finish, one lap back to the start counts." };
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+  S.tool = S.tool === b.dataset.tool ? null : b.dataset.tool;
+  document.querySelectorAll("[data-tool]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.tool === S.tool)));
+  $("toolHint").textContent = S.tool ? HINTS[S.tool] : "Pick a track, or draw your own: Draw line, then drag on the mat.";
+}));
+let drag = null;
+const toMM = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * MW, (e.clientY - r.top) / r.height * MH]; };
+cv.addEventListener("pointerdown", (e) => { if (!S.tool) return; cv.setPointerCapture(e.pointerId); const [x, y] = toMM(e); drag = { x, y };
+  if (S.tool === "finish") { S.finish = { x, y }; drag = null; resetRun(); }
+  if (S.tool === "start") { S.start = { x, y, th: S.start.th }; resetRun(); } });
+cv.addEventListener("pointermove", (e) => { if (!drag) return; const [x, y] = toMM(e);
+  if (S.tool === "pen" || S.tool === "erase") { const w = +$("brush").value || 20;
+    mctx.save(); mctx.strokeStyle = S.tool === "pen" ? "#111" : "#fff"; mctx.lineWidth = (S.tool === "pen" ? w : w * 2.5) / MM_PX; mctx.lineCap = "round";
+    mctx.beginPath(); mctx.moveTo(drag.x / MM_PX, drag.y / MM_PX); mctx.lineTo(x / MM_PX, y / MM_PX); mctx.stroke(); mctx.restore(); drag = { x, y }; draw(); }
+  if (S.tool === "start" && Math.hypot(x - S.start.x, y - S.start.y) > 10) { S.start.th = Math.atan2(y - S.start.y, x - S.start.x); draw(); } });
+cv.addEventListener("pointerup", () => { if (drag && (S.tool === "pen" || S.tool === "erase")) refreshGray(); drag = null; });
+$("track").addEventListener("change", (e) => loadTrack(e.target.value));
+$("mat").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { const w = Math.max(400, +$("matW").value || 1500); newMat(w, w * im.height / im.width); mctx.drawImage(im, 0, 0, mat.width, mat.height);
+    URL.revokeObjectURL(url); S.start = { x: MW * 0.2, y: MH * 0.5, th: 0 }; S.finish = null; refreshGray(); resetRun();
+    setStatus("Mat loaded: set the start on the line", ""); };
+  im.src = url; e.target.value = ""; });
+$("matW").addEventListener("change", () => { /* applies to the next uploaded photo */ });
+$("run").addEventListener("click", runSketch);
+$("stop").addEventListener("click", () => { stopPlay(); setStatus("Paused", ""); });
+$("reset").addEventListener("click", resetRun);
+$("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); if (S.result && S.idx >= S.frames.length - 1) setStatus(S.result.msg, S.result.kind); });
+$("calRun").addEventListener("click", calibrate);
+$("calIns").addEventListener("click", insertCal);
+$("calCopy").addEventListener("click", () => { if (!S.lastCalLine) calibrate(); const t = S.lastCalLine;
+  const sel = () => { const r = document.createRange(); r.selectNodeContents($("calOut")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).catch(sel); else sel(); });
+$("nS").addEventListener("change", () => { $("pitch").value = { 4: 16, 8: 12, 16: 8 }[$("nS").value]; S.lastCalLine = ""; save(); resetRun(); });
+["pitch", "ahead", "base", "vmax", "tlim"].forEach((id) => $(id).addEventListener("change", () => { save(); resetRun(); }));
+$("code").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); const t = e.target, a = t.selectionStart;
+  t.value = t.value.slice(0, a) + "    " + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = a + 4; } });
+$("code").addEventListener("input", save);
+$("resetCode").addEventListener("click", () => { $("code").value = EXAMPLE; save(); });
+const KEY = "linea-viper-sim:v1";
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ code: $("code").value, nS: $("nS").value, pitch: $("pitch").value, ahead: $("ahead").value,
+  base: $("base").value, vmax: $("vmax").value, tlim: $("tlim").value })); } catch (e) { /* not saved */ } }
+function restore() { let o = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { o = null; }
+  $("code").value = o && typeof o.code === "string" ? o.code : EXAMPLE;
+  if (o) ["nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (o[k] !== undefined && $(k)) $(k).value = String(o[k]); }); }
+window.__viper = { S, runSketch, calibrate, transpile, loadTrack };
+restore(); loadTrack("oval");
+})();
+</script>
