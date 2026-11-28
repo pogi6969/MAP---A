@@ -18,6 +18,8 @@ D, W = 32, 22                     # tyre OD, wheel width
 FD, BD, FT = 26.0, 22.0, 1.0      # rim flange diameter, barrel diameter, flange thickness
 BORE, FLAT, DEPTH = 3.1, 1.05, 10.0   # N20 D bore: diameter, centre-to-flat (2.6 across the flat), depth
 ZS = 8.0                          # set screw height from the motor face
+CB_IN = None                      # set-screw counterbore inner radius (None = 2.5 mm deep)
+DISH = 0.0                        # cosmetic dish in the outer face, depth (0 = flat)
 OUT = os.path.join(HERE, 'copy_32x22')
 INI = os.path.join(HERE, 'cr6se_petg_fast.ini')
 HUB_ARGS = ['--layer-height', '0.32', '--fill-density', '100%', '--fill-pattern', 'rectilinear', '--perimeters', '3']
@@ -37,7 +39,10 @@ def hub_copy():
     h = (cyl(0, 0.5, FD - 1.0, FD) + cyl(0.5, FT, FD) + cyl(FT - 0.01, W - FT - ch + 0.01, BD)
          + cyl(W - FT - ch, W - FT + 0.01, BD, FD) + cyl(W - FT, W, FD))
     h -= dbore(-1, DEPTH, BORE, FLAT) + cyl(-0.01, 1.0, 5.0, BORE)                    # N20 D bore + entry cone (motor side)
-    h -= radial_y(ZS, 0, BD / 2 + 1, 2.6) + radial_y(ZS, BD / 2 - 2.5, BD / 2 + 1, 4.8)  # M3 set screw onto the flat
+    cb = CB_IN if CB_IN else BD / 2 - 2.5
+    h -= radial_y(ZS, 0, BD / 2 + 1, 2.6) + radial_y(ZS, cb, BD / 2 + 1, 4.8)          # M3 set screw onto the flat
+    if DISH:
+        h -= cyl(W - DISH, W + 0.01, 6.0, FD - 6.0)                                   # shallow dished outer face
     return h
 
 
@@ -54,7 +59,7 @@ def mold_n20():
 
 
 def side_pin():                                    # along +y, flat-sided so it prints lying down
-    r0 = BD / 2 - 2.4; r1 = D / 2 + (ZS + 0.2) * np.tan(DRAFT) + TUBE + 1.0
+    r0 = (CB_IN if CB_IN else BD / 2 - 2.5) + 0.1; r1 = D / 2 + (ZS + 0.2) * np.tan(DRAFT) + TUBE + 1.0
     body = radial_y(0, r0, r1, 4.6) + radial_y(0, r1, r1 + 2, 8.0)
     return body ^ Manifold.cube([10, r1 + 4, 4.2], center=True).translate([0, (r1 + 4) / 2, 0])
 
@@ -73,7 +78,7 @@ def preview(H, M0, Pp, path):
     import matplotlib.pyplot as plt
     rot = lambda m: m.rotate([0, 0, -90]).rotate([-90, 0, 0])            # cut through the set-screw axis (screw side on the right)
     Hb = H.translate([0, 0, BASE])
-    sil = cyl(BASE, BASE + W + 0.2, D) - Hb - cyl(BASE - 0.1, BASE + DEPTH + 0.1, 5.2) - Pp
+    sil = cyl(BASE, BASE + W + 0.2, D) - Hb - cyl(BASE - 0.1, BASE + DEPTH + 0.1, 5.2) - Pp - radial_y(BASE + ZS, 0, BD / 2 + 1, 2.7)
     secs = {'silicone': rot(sil).slice(0), 'mold': rot(M0).slice(0), 'hub': rot(Hb).slice(0), 'pin': rot(Pp).slice(0)}
     fig, ax = plt.subplots(figsize=(8.2, 5.4), dpi=150)
     cols = {'silicone': '#7fd3f0', 'mold': '#5b6573', 'hub': '#e8b04a', 'pin': '#3b6fd8'}
@@ -82,21 +87,22 @@ def preview(H, M0, Pp, path):
             q = np.asarray(poly); ax.fill(q[:, 0], q[:, 1], color=cols[name], lw=0.6, ec='#222222', label=name)
     hd, lb = ax.get_legend_handles_labels(); u = dict(zip(lb, hd))
     ax.legend([u['hub'], u['silicone'], u['mold'], u['pin']], ['hub (print)', 'silicone tyre (cast)', 'mold with D key (print)',
-              'side pin (print) - pull out before demolding'], loc='upper left', bbox_to_anchor=(0.0, 1.0), fontsize=7.5)
+              'side pin (print) - pull out before demolding'], loc='upper center', bbox_to_anchor=(0.5, 0.02), ncol=2, fontsize=7.5)
     z0 = BASE
-    for x0, x1, y, txt in ((-D / 2, D / 2, z0 + W + 3.2, 'tyre OD 32'), (-FD / 2, FD / 2, z0 + W + 1.2, 'rim flange 26'),
-                           (-BD / 2, BD / 2, z0 + 17, 'barrel 22')):
+    for x0, x1, y, txt in ((-D / 2, D / 2, z0 + W + 3.2, f'tyre OD {D:g}'), (-FD / 2, FD / 2, z0 + W + 1.2, f'rim flange {FD:g}'),
+                           (-BD / 2, BD / 2, z0 + 0.75 * W, f'barrel {BD:g}')):
         ax.annotate('', (x0, y), (x1, y), arrowprops=dict(arrowstyle='<->', lw=0.8)); ax.text(0, y + 0.35, txt, ha='center', fontsize=8)
-    ax.annotate('N20 3 mm D bore\n10 deep (motor side)', (0, z0 + 6), (-23, z0 + 9), fontsize=7.5, arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('M3 set screw\nonto the flat', (BD / 2 - 1, z0 + ZS + 2.4), (6, z0 + 13.5), fontsize=7.5, arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('', (26, z0), (26, z0 + W), arrowprops=dict(arrowstyle='<->', lw=0.8))
-    ax.text(26.7, z0 + W / 2, 'width 22\n(tyre 20 between\nthe flanges)', fontsize=8, va='center')
-    ax.set_aspect('equal'); ax.set_xlim(-27, 38); ax.set_ylim(-1, z0 + W + 6); ax.axis('off')
-    ax.set_title('32 x 22 wheel with N20 connection: hub on the D key, side pin in the set-screw hole, silicone around', fontsize=9.5)
+    ax.annotate('N20 3 mm D bore\n10 deep (motor side)', (0, z0 + 6), (-D / 2 - 7, z0 + 9), fontsize=7.5, arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('M3 set screw\nonto the flat', (BD / 2 - 1, z0 + ZS + 2.4), (6, z0 + ZS + 5.5), fontsize=7.5, arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('', (D / 2 + 10, z0), (D / 2 + 10, z0 + W), arrowprops=dict(arrowstyle='<->', lw=0.8))
+    ax.text(D / 2 + 10.7, z0 + W / 2, f'width {W:g}\n(tyre {W - 2 * FT:g} between\nthe flanges)', fontsize=8, va='center')
+    ax.set_aspect('equal'); ax.set_xlim(-D / 2 - 11, D / 2 + 22); ax.set_ylim(-1, z0 + W + 6); ax.axis('off')
+    ax.set_title(f'{D:g} x {W:g} wheel with N20 connection: hub on the D key, side pin in the set-screw hole, silicone around', fontsize=9.5)
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
-if __name__ == '__main__':
+def build(tag):
+    sub = os.path.basename(OUT)
     for g in glob.glob(os.path.join(OUT, '*.gcode')): os.remove(g)
     H, M0, P = hub_copy(), mold_n20(), side_pin()
     Pp = P.translate([0, 0, BASE + ZS])                                    # pin in place (for the checks)
@@ -105,14 +111,18 @@ if __name__ == '__main__':
     b0 = M0.bounding_box(); pb = P.rotate([90, 0, 0]); pbb = pb.bounding_box()
     M = Manifold.compose([M0, pb.translate([b0[3] + 4 - pbb[0], -(pbb[1] + pbb[4]) / 2, -pbb[2]])])   # pin printed lying next to the mold
     print('parts: hub', len(H.decompose()), 'mold+pin', len(M.decompose()), '| tyre over barrel', (D - BD) / 2, 'over flange', (D - FD) / 2)
-    stl(H, 'copy_32x22/hub_32x22.stl'); stl(M, 'copy_32x22/mold_32x22.stl')
+    stl(H, f'{sub}/hub_{tag}.stl'); stl(M, f'{sub}/mold_{tag}.stl')
     xm, xh = 0.0, -((D + 2 * TUBE + 2 * RIM + 6) / 2 + 3 + FD / 2)          # hub left of the mold, pin right of it
     both = Manifold.compose([M.translate([xm, 0, 0]), H.translate([xh, 0, 0])]); b = both.bounding_box()
-    stl(both.translate([-(b[0] + b[3]) / 2, 0, 0]), 'copy_32x22/hub_and_mold_32x22.stl')
+    stl(both.translate([-(b[0] + b[3]) / 2, 0, 0]), f'{sub}/hub_and_mold_{tag}.stl')
     sx = 117.5 - (b[0] + b[3]) / 2
-    write_3mf(os.path.join(OUT, 'hub_and_mold_32x22.3mf'), [('mold', M, xm + sx, 117.5), ('hub', H, xh + sx, 117.5)])
-    print(slice_gcode(os.path.join(OUT, 'hub_32x22.stl'), HUB_ARGS + ['--center', '117.5,117.5'], 'hub_32x22'))
-    print(slice_gcode(os.path.join(OUT, 'mold_32x22.stl'), MOLD_ARGS + ['--center', '117.5,117.5'], 'mold_32x22'))
-    print(slice_gcode(os.path.join(OUT, 'hub_and_mold_32x22.3mf'), ['--dont-arrange'], 'hub_and_mold_32x22'))
-    preview(H, M0, Pp, os.path.join(OUT, 'preview_32x22.png'))
+    write_3mf(os.path.join(OUT, f'hub_and_mold_{tag}.3mf'), [('mold', M, xm + sx, 117.5), ('hub', H, xh + sx, 117.5)])
+    print(slice_gcode(os.path.join(OUT, f'hub_{tag}.stl'), HUB_ARGS + ['--center', '117.5,117.5'], f'hub_{tag}'))
+    print(slice_gcode(os.path.join(OUT, f'mold_{tag}.stl'), MOLD_ARGS + ['--center', '117.5,117.5'], f'mold_{tag}'))
+    print(slice_gcode(os.path.join(OUT, f'hub_and_mold_{tag}.3mf'), ['--dont-arrange'], f'hub_and_mold_{tag}'))
+    preview(H, M0, Pp, os.path.join(OUT, f'preview_{tag}.png'))
     print(sorted(os.listdir(OUT)))
+
+
+if __name__ == '__main__':
+    build('32x22')
