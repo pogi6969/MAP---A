@@ -20,8 +20,8 @@ const int TRIG_F = {{TF}}, ECHO_F = {{EF}};      // front ultrasonic
 const int TRIG_L = {{TL}}, ECHO_L = {{EL}};      // left ultrasonic
 const int TRIG_R = {{TR}}, ECHO_R = {{ER}};      // right ultrasonic
 const bool HAS_L = {{HASL}}, HAS_R = {{HASR}};   // false = that sensor is not fitted
-const int TRIG_FL = {{TFL}}, ECHO_FL = {{EFL}};  // front-left ultrasonic, pointing 45 degrees left
-const int TRIG_FR = {{TFR}}, ECHO_FR = {{EFR}};  // front-right ultrasonic, pointing 45 degrees right
+const int TRIG_FL = {{TFL}}, ECHO_FL = {{EFL}};  // front-left ultrasonic, pointing DIAG_DEG left of straight ahead
+const int TRIG_FR = {{TFR}}, ECHO_FR = {{EFR}};  // front-right ultrasonic, pointing DIAG_DEG right of straight ahead
 const bool HAS_FL = {{HASFL}}, HAS_FR = {{HASFR}};
 const int BTN = 20, BUZZER = 22;                 // MOTION 2350 Pro: user button GP20, piezo buzzer GP22
 
@@ -45,6 +45,7 @@ const int MS_PER_90 = {{MS90}};         // ms to turn 90 degrees at TURN_SPEED
 const float WALL_CM = {{WALL}};         // side or front reading below this = wall next to this cell
 const float FRONT_STOP_CM = {{FSTOP}};  // distance to a wall ahead when the robot is in the cell centre
 const float SIDE_CM = {{SIDE}};         // side reading when centred between walls
+const float DIAG_DEG = {{DANG}};        // angle of the front-left / front-right sensors
 const float DIAG_CM = {{DIAG}};         // diagonal reading when centred between walls
 const float DIAG_WALL = DIAG_CM * 1.5;  // diagonal reading below this = wall on that side
 const float KP = {{KP}};                // steering per cm off centre
@@ -103,7 +104,7 @@ bool forwardCell() {                             // one cell: centre between the
     if (f < FRONT_STOP_CM) break;
     float l = HAS_L ? readCm(TRIG_L, ECHO_L) : 400, rr = HAS_R ? readCm(TRIG_R, ECHO_R) : 400, e = 0;
     float dl = HAS_FL ? readCm(TRIG_FL, ECHO_FL) : 400, dr = HAS_FR ? readCm(TRIG_FR, ECHO_FR) : 400;
-    if (dl < DIAG_WALL && dr < DIAG_WALL) e = (dr - dl) * 0.354;        // both diagonals see walls: centre on them
+    if (dl < DIAG_WALL && dr < DIAG_WALL) e = (dr - dl) * sin(DIAG_DEG * PI / 180.0) / 2;        // both diagonals see walls: centre on them
     else if (l < WALL_CM && rr < WALL_CM) e = (rr - l) / 2;          // + = closer to the left wall
     else if (l < WALL_CM) e = SIDE_CM - l;
     else if (rr < WALL_CM) e = rr - SIDE_CM;
