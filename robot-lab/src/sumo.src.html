@@ -175,14 +175,14 @@ function fightRound(record, seed) {
   const mk = (p, g, mass, grip, vmax, me) => ({ x: p.x, y: p.y, th: p.th, vx: 0, vy: 0, w: 0, mass, grip, vmax, base: g.hw * 1.7, g, pl: 0, pr: 0, lift: false, out: false, me, esc: 0, until: 0 });
   const bots = [mk(jit(S.a), m.g, num("mass"), num("grip"), vOf(num("rpm"), num("wheel")), true)];
   for (let i = 0; i < N; i++) bots.push(mk(jit(S.b[i]), gb, num("oppMass"), num("oppGrip"), vOf(num("oppRpm"), num("oppWheel")), false));
-  const A = bots[0], frames = []; let t = 0, outOrder = [];
+  const A = bots[0], frames = []; let t = 0, outOrder = [], meOut = null;
   bots.forEach((b) => { b.pw = 0.92 + rnd() * 0.16; }); const eng = {};            // each robot a little different (battery, motors)
   const P = { actUntil: 0, actL: 0, actR: 0, lastSide: 1, blockUntil: 0, next: null, t0: 0, started: false };
   const ATK = num("atk"), SR = num("srch"), TR = num("trn"), ESB = num("escB"), EST = num("escT"), START = num("startMs"), SM = +$("startMove").value, SS = +$("sStyle").value;
   const act = (l, r, ms) => { P.actL = l; P.actR = r; P.actUntil = t + ms; A.pl = l; A.pr = r; };
   const alive = (x) => bots.filter((b) => !b.out && b !== x);
   function brain() {
-    if (t < START) { A.pl = A.pr = 0; return; }
+    if (t < START || A.out) { A.pl = A.pr = 0; return; }
     if (!P.started) { P.started = true; P.t0 = t; if (SM === 0) act(ATK, ATK, 250); else if (SM === 1) act(-TR, TR, 180); else if (SM === 2) act(TR, -TR, 180); else act(-SR, SR, 100); return; }
     if (t < P.blockUntil) return;
     if (P.next) { const n = P.next; P.next = null; act(n[0], n[1], n[2]); return; }
@@ -254,9 +254,14 @@ function fightRound(record, seed) {
     for (const b of bots) if (!b.out && corners(b, b.g).some(([x, y]) => Math.hypot(x, y) > ar.R)) { b.out = true; outOrder.push(b); }
     if (record && t % 20 === 0) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0, t < (b.slip || 0) ? 1 : 0]), c: cts });
     const left = bots.filter((b) => !b.out);
-    if (A.out) result = { w: -1, place: left.length + 1, msg: "You were pushed out at " + ((t - START) / 1000).toFixed(1) + " s" + (N > 1 ? " (place " + (left.length + 1) + " of " + (N + 1) + ")" : "") };
-    else if (left.length === 1) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
-    else if (t > START + 60000) result = { w: 0, place: 0, msg: "Time up (60 s): draw" };
+    if (A.out && !meOut) meOut = { t, place: left.length + 1 };          // you are out: keep the fight going so you can watch the rest
+    const lastOne = left.length <= 1, timeUp = t > START + 60000;
+    if (meOut && (lastOne || timeUp || N === 1)) {
+      const win = left.length === 1 ? (left[0] === A ? "" : left[0] === bots[0] ? "" : " · " + "BOT " + bots.indexOf(left[0]) + " won") : "";
+      result = { w: -1, place: meOut.place, msg: "You were pushed out at " + ((meOut.t - START) / 1000).toFixed(1) + " s" + (N > 1 ? " (place " + meOut.place + " of " + (N + 1) + ")" + win : "") };
+    }
+    else if (!meOut && lastOne) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
+    else if (!meOut && timeUp) result = { w: 0, place: 0, msg: "Time up (60 s): draw" };
   }
   if (record) for (let k = 0; k < 75; k++) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]), end: true });
   return { frames, result };
@@ -321,6 +326,7 @@ function draw() {
     }
   }
   if (fr && !say) { const prev = S.frames[Math.max(0, fi - 1)]; for (let i = 0; i <= N; i++) { if (fr.p[i][3] && prev && prev.round === fr.round && !prev.p[i][3]) say = nm(i) + " IS OUT!"; else if (fr.p[i][4]) say = say || nm(i) + " ESCAPES THE PUSH!"; } }
+  if (fr && !say && fr.p[0][3] && !fr.end) say = "YOU ARE OUT · WATCH THE REST";
   if (fr && !say && fr.t >= num("startMs") + 700 && !fr.end) say = "SEARCHING…";
   S.say = say;
   x.restore();
