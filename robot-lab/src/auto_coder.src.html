@@ -1,0 +1,318 @@
+<title>Auto Coder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#120B0B;--panel:#1D1413;--sunk:#170F0F;--ink:#F6E9D8;--muted:#C9B39C;--line:#3A2A24;--accent:#D4261C;--accent-ink:#fff;--gold:#E9B44C;--ok:#4ADE80;--bad:#F87171;
+--f-h:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-b:"Inter","Segoe UI",system-ui,sans-serif;--f-m:"JetBrains Mono",ui-monospace,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-b)}
+.wrap{max-width:1240px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-left,0px)) 48px;display:flex;flex-direction:column;gap:16px}
+.ey{font:600 12px/1 var(--f-m);letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin:0 0 8px}
+h1{font:700 clamp(28px,4vw,40px)/1.05 var(--f-h);margin:0}
+.lede{color:var(--muted);margin:10px 0 0;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:940px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+h2{font:600 17px/1.2 var(--f-h);margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:600 14px/1 var(--f-b);padding:11px 16px;min-height:42px;border-radius:9px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--gold)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.drop{position:relative;border:2px dashed var(--line);border-radius:12px;background:var(--sunk);min-height:260px;display:grid;place-items:center;overflow:hidden}
+.drop.over{border-color:var(--gold)}
+.drop canvas{display:block;width:100%;height:auto}
+.drop p{color:var(--muted);text-align:center;padding:20px;margin:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+select,input[type=number]{font:500 14px var(--f-b);color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+.radios{display:flex;flex-direction:column;gap:8px}
+.radio{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--sunk)}
+.radio:has(input:checked){border-color:var(--gold)}
+.radio input{margin-top:3px;accent-color:var(--gold)}.radio b{display:block}.radio span{font-size:13px;color:var(--muted)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--gold)}
+.status{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;flex-direction:column;gap:2px;padding:9px 13px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);min-width:100px}
+.chip b{font:700 20px/1.1 var(--f-h);font-variant-numeric:tabular-nums;color:var(--gold)}.chip span{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font:12.5px var(--f-m);font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}th{color:var(--muted);font-weight:600}
+tr.sel td{color:var(--gold)}tbody tr{cursor:pointer}tbody tr:hover td{background:var(--sunk)}
+.code{font:12.5px/1.55 var(--f-m);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:14px;max-height:460px;overflow:auto;white-space:pre;margin:0;tab-size:4}
+.hint{margin:0;color:var(--muted);font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:9}
+#engine{position:absolute;left:-9999px;top:0;width:1200px;height:800px;border:0}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="ey">Add-on · every simulator</p>
+    <h1>Auto Coder</h1>
+    <p class="lede">Pick the robot, upload a picture of the line track or maze. The app sizes it to fit the robot, test-drives many speed and steering settings in the simulator, and writes the fastest program that finishes: Viper sketch, Arduino for the MOTION 2350 Pro, or Pybricks for SPIKE Prime.</p>
+  </header>
+  <div class="grid">
+    <section class="card" aria-label="Track">
+      <div class="row">
+        <label class="btn pri" for="file">Upload track or maze</label><input id="file" class="vh" type="file" accept="image/*">
+        <button type="button" class="btn" id="genBtn" disabled>Generate code</button>
+        <button type="button" class="btn" id="playBtn" disabled>Replay lap</button>
+      </div>
+      <div class="drop" id="drop"><p id="dropHint">Drop a line track or maze picture here, or press Upload. Photo or drawing.</p><canvas id="view" hidden></canvas></div>
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <p class="status" id="status" aria-live="polite">No track yet.</p>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section class="card" aria-label="Settings">
+      <h2>Robot and track</h2>
+      <div class="fields">
+        <label class="f" for="robot" style="grid-column:1/-1">Robot and simulator<select id="robot">
+          <option value="viper">LineaViper: line track (Viper sketch)</option><option value="pro">MOTION 2350 Pro: line track (Arduino)</option>
+          <option value="spike">SPIKE Prime: line track, colour sensors (Pybricks)</option><option value="spikecam">SPIKE Prime: line track, HuskyLens (Pybricks)</option>
+          <option value="mpro">MOTION 2350 Pro: maze (Arduino)</option><option value="mspike">SPIKE Prime: maze (Pybricks)</option></select></label>
+        <label class="f" for="nS" data-k="line">Line sensors<select id="nS"></select></label>
+        <label class="f" for="lw" data-k="line">Line width (mm)<input id="lw" type="number" min="5" max="60" value="20"></label>
+        <label class="f" for="matW" data-k="line">Mat width (mm, 0 = from line)<input id="matW" type="number" min="0" max="8000" value="0"></label>
+        <label class="f" for="vmax" data-k="line">Top speed at PWM 255 (mm/s)<input id="vmax" type="number" min="200" max="4000" value="1200"></label>
+        <label class="f" for="cell" data-k="maze">Cell size (mm)<input id="cell" type="number" min="120" max="600" value="250"></label>
+        <label class="f" for="mvmax" data-k="maze">Top speed at PWM 255 (mm/s, Pro)<input id="mvmax" type="number" min="100" max="3000" value="600"></label>
+      </div>
+      <h2>Goal</h2>
+      <div class="radios">
+        <label class="radio"><input type="radio" name="goal" value="fast" checked><span><b>Fastest lap</b>The quickest setting that finished a clean lap.</span></label>
+        <label class="radio"><input type="radio" name="goal" value="safe"><span><b>Safe and fast</b>Fast, and still finishes when speed and PID are nudged. Best for a real robot.</span></label>
+      </div>
+      <h2>Results</h2>
+      <p class="hint">Tap a row to use that setting.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>time s</th><th style="text-align:left">settings</th><th>margin</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+  </div>
+  <section class="card" aria-label="Sketch">
+    <div class="row" style="justify-content:space-between"><h2 id="codeTitle">Program</h2>
+      <div class="row"><button type="button" class="btn pri" id="copyBtn" disabled>Copy code</button><button type="button" class="btn" id="dlBtn" disabled>Download</button></div></div>
+    <pre class="code" id="code">Upload a track and press Generate code.</pre>
+    <p class="hint" id="codeHint"></p>
+  </section>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<iframe id="engine" title="line engine" aria-hidden="true" tabindex="-1"></iframe><iframe id="mengine" title="maze engine" aria-hidden="true" tabindex="-1" style="position:absolute;left:-9999px;top:0;width:1200px;height:900px;border:0"></iframe>
+<script>
+(() => {
+"use strict";
+const ENGINE = @@ENGINE@@, MAZE = @@MAZE@@;
+const $ = (id) => document.getElementById(id);
+const st = { img: null, ready: false, L: 0, results: [], pick: null, frames: [], code: "", busy: false, raf: 0, white: false };
+let E = null, V = null, ME = null, M = null, tt = 0;
+const toast = (m) => { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3000); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = (id, html, cb) => new Promise((res) => { const f = $(id); f.addEventListener("load", () => { cb(f.contentWindow); res(); }, { once: true }); f.srcdoc = html; });
+let lineReady = null, mazeReady = null;
+const lineEngine = () => lineReady || (lineReady = frame("engine", ENGINE, (w) => { E = w; V = w.__viper; }));
+const mazeEngine = () => mazeReady || (mazeReady = frame("mengine", MAZE, (w) => { ME = w; M = w.__maze; }));
+const isMaze = () => $("robot").value[0] === "m";
+const SENS = { viper: [16, 8, 4], pro: [5, 3, 4, 6, 7, 8, 2, 1], spike: [2, 3, 4, 1], spikecam: [2] };
+// settings to try: [speed, KP, KD, extra]
+const GRID = {
+  viper: { names: ["speed", "Kp", "Kd", "lost turn"], v: [[140, 180, 215, 245], [0.06, 0.1, 0.16], [0.5, 0.9, 1.5], [60, 120]] },
+  pro: { names: ["speed", "KP", "KD"], v: [[80, 110, 140, 175, 210], [20, 40, 70], [80, 160, 300], [0]] },
+  spike: { names: ["mm/s", "KP", "KD"], v: [[100, 150, 200, 260, 320], [0.8, 1.6, 2.6], [3, 6, 12], [0]] },
+  spikecam: { names: ["mm/s", "KP"], v: [[100, 150, 200, 260, 320], [0.6, 1.1, 1.8], [0], [0]] },
+  mpro: { names: ["PWM", "KP", "KD"], v: [[110, 140, 170, 200, 230, 255], [3, 6, 10], [0, 3], [0]] },
+  mspike: { names: ["mm/s", "KP", "turn °/s"], v: [[150, 220, 300, 380, 460], [0.8, 1.5, 2.5], [0], [180, 300]] },
+};
+const viperSketch = (p, t) => `#include <LINEAVIPER_X16.h>
+// Made by Auto Coder (MR.D SIMULATOR LEGSCI): ${t ? t.toFixed(2) + " s" : "-"} lap in the sim on your track.
+const int SPEED = ${p[0]};      // PWM on straights
+const float KP = ${p[1]};       // steering
+const float KD = ${p[2]};       // damping
+
+void setup() {
+    robotSetup();
+    waitForOK();
+
+    // Put YOUR robot's numbers here (printSensorValues())
+    setCalibrationValues(
+        123, 55, 54, 54, 55, 51, 52, 55, 54, 51, 52, 54, 76, 56, 63, 66,  // Min
+        894, 863, 865, 849, 843, 827, 835, 841, 822, 802, 814, 809, 1006, 814, 841, 832 // Max
+    );
+
+    // line lost in a sharp turn: spin back toward it (inner wheel reverses)
+    setTurnSpeedLeft(${-p[3]}, ${Math.min(255, p[3] + 110)}, 50);
+    setTurnSpeedRight(${Math.min(255, p[3] + 110)}, ${-p[3]}, 50);
+
+    trackLineColor(${st.white ? 1 : 0});
+}
+
+void loop() {
+    pidControl(SPEED, KP, KD);
+}
+`;
+function lineCode(p, t) {
+  const r = $("robot").value;
+  if (r === "viper") return viperSketch(p, t);
+  let c = st.base.replace(/(SPEED = )\d+/, "$1" + p[0]).replace(/(const float KP = )[\d.]+, KD = [\d.]+/, "$1" + p[1] + ", KD = " + p[2])
+    .replace(/^(KP, KD = )[\d.]+, [\d.]+/m, "$1" + p[1] + ", " + p[2]).replace(/^(KP = )[\d.]+/m, "$1" + p[1]);
+  const head = r === "pro" ? "// " : "# ";
+  return head + "Made by Auto Coder (MR.D SIMULATOR LEGSCI): " + (t ? t.toFixed(2) + " s" : "-") + " lap in the sim on your track.\n" + c;
+}
+function robotUI() {
+  const r = $("robot").value, maze = isMaze();
+  document.querySelectorAll("[data-k]").forEach((el) => { el.hidden = (el.dataset.k === "maze") !== maze; });
+  if (!maze) { const cur = $("nS").value; $("nS").innerHTML = SENS[r].slice().sort((a, b) => a - b).map((n) => "<option>" + n + "</option>").join(""); $("nS").value = SENS[r].includes(+cur) ? cur : SENS[r][0]; $("nS").disabled = r === "spikecam"; }
+  $("vmax").value = { viper: 1200, pro: 600, spike: 480, spikecam: 480 }[r] || $("vmax").value;
+  $("codeTitle").textContent = { viper: "Viper sketch", pro: "Arduino sketch (MOTION 2350 Pro)", spike: "Pybricks program (SPIKE Prime)", spikecam: "Pybricks program (SPIKE + HuskyLens)", mpro: "Arduino maze sketch (MOTION 2350 Pro)", mspike: "Pybricks maze program (SPIKE Prime)" }[r];
+  $("codeHint").innerHTML = { viper: "Put your own robot's numbers in <code>setCalibrationValues</code> (run <code>printSensorValues()</code>).",
+    pro: "Check the sensor and motor pins at the top. Press GP20 to start.", spike: "Check <code>BLACK, WHITE</code> with your sensors on the real mat.",
+    spikecam: "Teach the HuskyLens the line first (Line Tracking, press learn on the line).", mpro: "Tune MS_PER_CELL and MS_PER_90 with TEST_MODE 1 and 2 on the real robot.",
+    mspike: "Run once with CALIBRATE = True to check the sensors." }[r] + " The sim time is a guide: start a little slower on the real robot if it overshoots.";
+  st.ready = false; st.results = []; $("rows").innerHTML = ""; $("stats").innerHTML = ""; $("genBtn").disabled = true; $("playBtn").disabled = true;
+  if (st.img) loadImg(st.img);
+}
+function setLine() {
+  const d = E.document, set = (id, v) => { const el = d.getElementById(id); if (el.type === "checkbox") el.checked = !!v; else el.value = String(v); el.dispatchEvent(new E.Event("change")); };
+  const r = $("robot").value;
+  set("bot", r === "spikecam" ? "spike" : r); if (r === "viper") set("look", "chassis");
+  set("nS", $("nS").value); set("cam", r === "spikecam"); set("brush", $("lw").value); set("matW", $("matW").value); set("vmax", $("vmax").value); set("tlim", 90);
+  st.base = V.exampleFor();
+}
+function setMaze() {
+  const d = ME.document, r = $("robot").value;
+  d.querySelector('[data-bot="' + (r === "mpro" ? "pro" : "spike") + '"]').click();
+  d.querySelector('input[name="mode"][value="0"]').checked = true;
+  d.getElementById("cell").value = $("cell").value; d.getElementById("vmax").value = $("mvmax").value; M.update();
+}
+async function loadTrack(file) {
+  if (!file || !/^image\//.test(file.type)) { toast("Use a JPG or PNG picture."); return; }
+  const url = URL.createObjectURL(file), im = new Image(); im.src = url;
+  try { await im.decode(); } catch (e) { toast("This picture could not be opened."); return; }
+  URL.revokeObjectURL(url); await loadImg(im);
+}
+async function loadImg(im) {
+  st.img = im; st.results = []; st.pick = null; st.frames = []; $("rows").innerHTML = ""; $("stats").innerHTML = "";
+  $("status").textContent = "Reading the picture…";
+  if (isMaze()) {
+    await mazeEngine(); setMaze(); M.setImage(im); M.update();
+    const S = M.S; st.ready = S.C >= 2;
+    $("status").textContent = "Maze ready: " + S.C + " × " + S.R + " cells of " + ME.document.getElementById("cell").value + " mm. Press Generate code.";
+  } else {
+    await lineEngine(); setLine(); V.processTrack(im); await sleep(900); V.S.frames = [];
+    const t = V.track(); let n = 0; for (const v of t.gray) if (v < 128) n++;
+    st.white = V.S.bgDark > 0.5; if (st.white) n = t.gray.length - n;
+    st.L = n * 4 / (+$("lw").value || 20); st.ready = true;
+    $("status").textContent = "Track ready: " + (t.MW / 1000).toFixed(2) + " × " + (t.MH / 1000).toFixed(2) + " m, line about " + (st.L / 1000).toFixed(1) + " m long. Press Generate code.";
+  }
+  $("genBtn").disabled = !st.ready; $("playBtn").disabled = true; drawView();
+}
+function trial(p) {
+  if (isMaze()) {
+    const d = ME.document, r = $("robot").value, set = (id, v) => { d.getElementById(id).value = v; };
+    if (r === "mpro") { set("spd", p[0]); set("kp", p[1]); set("kd", p[2]); } else { set("vs", p[0]); set("kps", p[1]); set("vt", p[3]); }
+    M.S.manualCal = false; M.update(); const o = M.simulate(true), m = /([\d.]+) s total/.exec(o.result.msg);
+    return { ok: !!o.result.ok, t: o.result.ok && m ? +m[1] : Infinity, p, frames: o.frames, maps: o.maps, code: M.genCode(), dist: 0 };
+  }
+  E.document.getElementById("code").value = lineCode(p);
+  V.S.frames = []; V.runSketch(); E.cancelAnimationFrame(V.S.raf); V.S.playing = false;
+  const r = V.S.result, m = r && /Lap done in ([\d.]+)|Finished in ([\d.]+)/.exec(r.msg), F = V.S.frames;
+  let dist = 0; for (let i = 1; i < F.length; i++) dist += Math.hypot(F[i].x - F[i - 1].x, F[i].y - F[i - 1].y);
+  const ok = !!m && dist > 0.9 * st.L;
+  return { ok, t: ok ? +(m[1] || m[2]) : Infinity, p, dist, frames: F };
+}
+const combos = (v) => { const o = []; for (const a of v[0]) for (const b of v[1]) for (const c of v[2]) for (const d of v[3]) o.push([a, b, c, d]); return o; };
+async function generate() {
+  if (st.busy || !st.ready) return;
+  st.busy = true; $("genBtn").disabled = true; const r = $("robot").value, G = GRID[r], seen = new Map(), maze = isMaze();
+  if (maze) setMaze(); else setLine();
+  const coarse = combos(G.v), fineN = maze ? 0 : 54;
+  const run = async (list, from, total) => {
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i].join(","); if (!seen.has(k)) seen.set(k, trial(list[i]));
+      if (i % 2 === 1) { $("bar").style.width = Math.round((from + i + 1) / total * 100) + "%"; $("status").textContent = "Test-driving setting " + (from + i + 1) + " of " + total + "…"; await sleep(0); }
+    }
+  };
+  await run(coarse, 0, coarse.length + fineN);
+  const okc = [...seen.values()].filter((q) => q.ok).sort((a, b) => a.t - b.t);
+  if (okc.length && !maze) {
+    const b = okc[0].p, fine = [], lim = r === "viper" || r === "pro" ? 255 : 600;
+    for (const a of [b[0] * 0.92, b[0], b[0] * 1.08]) for (const k of [b[1] * 0.8, b[1], b[1] * 1.2]) for (const d of [b[2] * 0.7, b[2], b[2] * 1.3]) for (const e of r === "viper" ? [b[3], Math.min(200, b[3] + 40)] : [0])
+      fine.push([Math.min(lim, Math.round(a)), +k.toFixed(3), +d.toFixed(2), e]);
+    await run(fine, coarse.length, coarse.length + fine.length);
+  }
+  const all = [...seen.values()], ok = all.filter((q) => q.ok);
+  for (const q of ok) {
+    const near = all.filter((o) => o !== q && o.p.every((v, i) => Math.abs(v - q.p[i]) <= Math.max(0.36 * Math.abs(q.p[i]), 1e-9)));
+    q.margin = near.length ? near.filter((o) => o.ok).length / near.length : 0;
+  }
+  st.results = ok.sort((a, b) => a.t - b.t).slice(0, 12);
+  $("bar").style.width = "100%"; st.busy = false; $("genBtn").disabled = false;
+  if (!st.results.length) { $("status").textContent = "No setting finished. Check the picture, the line width or cell size, or lower the top speed."; $("code").textContent = "Nothing finished."; return; }
+  choose(null);
+  $("status").textContent = "Done: " + all.length + " settings tried, " + ok.length + " finished.";
+}
+function choose(q) {
+  if (!q) {
+    const goal = document.querySelector('input[name="goal"]:checked').value;
+    q = goal === "safe" ? (st.results.filter((o) => o.margin >= 0.6)[0] || st.results.slice().sort((a, b) => b.margin - a.margin)[0]) : st.results[0];
+  }
+  const G = GRID[$("robot").value], txt = (o) => G.names.map((n, i) => n + " " + o.p[i]).join(" · ");
+  st.pick = q; st.frames = q.frames;
+  st.code = isMaze() ? q.code : lineCode(q.p, q.t);
+  $("code").textContent = st.code; ["copyBtn", "dlBtn", "playBtn"].forEach((id) => { $(id).disabled = false; });
+  $("rows").innerHTML = st.results.map((o, i) => '<tr data-i="' + i + '"' + (o === q ? ' class="sel"' : "") + "><td>" + (i + 1) + "</td><td>" + o.t.toFixed(2) + '</td><td style="text-align:left">' + txt(o) + "</td><td>" + Math.round(o.margin * 100) + "%</td></tr>").join("");
+  $("stats").innerHTML = [[isMaze() ? "To the goal" : "Lap", q.t.toFixed(2) + " s"], ...G.names.map((n, i) => [n, q.p[i]]), ["Margin", Math.round(q.margin * 100) + "%"]]
+    .map(([a, b]) => '<div class="chip"><b>' + b + "</b><span>" + a + "</span></div>").join("");
+  drawView(st.frames.length - 1);
+}
+function drawView(upto) {
+  const cv = $("view"); cv.hidden = false; $("dropHint").hidden = true;
+  if (isMaze()) {
+    if (!M) return;
+    const S = M.S; S.frames = upto != null && st.pick ? st.pick.frames : []; S.maps = st.pick ? st.pick.maps : []; S.idx = upto || 0; M.draw();
+    const src = ME.document.getElementById("board"); cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0); return;
+  }
+  if (!V) return;
+  const t = V.track(), w = t.w, h = t.gray.length / t.w; cv.width = w; cv.height = h;
+  const x = cv.getContext("2d"), id = x.createImageData(w, h);
+  for (let i = 0, j = 0; i < t.gray.length; i++, j += 4) { const v = t.gray[i] < 128 ? 30 : 236; id.data[j] = id.data[j + 1] = id.data[j + 2] = v; id.data[j + 3] = 255; }
+  x.putImageData(id, 0, 0);
+  const k = w / t.MW, s = V.S.start, F = st.frames;
+  if (F.length && upto != null) {
+    x.strokeStyle = "#D4261C"; x.lineWidth = Math.max(2, w / 300); x.beginPath();
+    for (let i = 0; i <= upto; i++) i ? x.lineTo(F[i].x * k, F[i].y * k) : x.moveTo(F[i].x * k, F[i].y * k); x.stroke();
+    const f = F[upto]; dot(x, f.x * k, f.y * k, f.th, w);
+  } else dot(x, s.x * k, s.y * k, s.th, w);
+}
+function dot(x, px, py, th, w) {
+  const r = Math.max(6, w / 90); x.fillStyle = "#E9B44C"; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  x.strokeStyle = "#E9B44C"; x.lineWidth = Math.max(2, w / 300); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(th) * r * 2.5, py + Math.sin(th) * r * 2.5); x.stroke();
+}
+function replay() {
+  if (!st.frames.length) return; cancelAnimationFrame(st.raf);
+  let i = 0, last = performance.now(); const sp = isMaze() ? 4 : 2, per = isMaze() ? 20 : 10;
+  const tick = (now) => { i += (now - last) / per * sp; last = now; const n = Math.min(st.frames.length - 1, Math.floor(i)); drawView(n); if (n < st.frames.length - 1) st.raf = requestAnimationFrame(tick); };
+  st.raf = requestAnimationFrame(tick);
+}
+$("file").addEventListener("change", (e) => { loadTrack(e.target.files[0]); e.target.value = ""; });
+const dz = $("drop");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); loadTrack(e.dataTransfer.files[0]); });
+$("genBtn").addEventListener("click", generate);
+$("playBtn").addEventListener("click", replay);
+$("robot").addEventListener("change", robotUI);
+document.querySelectorAll('input[name="goal"]').forEach((el) => el.addEventListener("change", () => { if (st.results.length) choose(null); }));
+$("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr"); if (tr) choose(st.results[+tr.dataset.i]); });
+["nS", "lw", "matW", "vmax", "cell", "mvmax"].forEach((id) => $(id).addEventListener("change", () => { if (st.img && !st.busy) loadImg(st.img); }));
+let downloads = null; const inClaude = !!(window.claude && typeof window.claude.use === "function");
+if (inClaude) window.claude.use("downloads").then((d) => { downloads = d; }).catch(() => { downloads = null; });
+$("dlBtn").addEventListener("click", () => {
+  const ext = /spike/.test($("robot").value) ? ".py" : ".ino", name = "auto_coder" + ext;
+  if (inClaude) { if (!downloads) { toast("Saving is not available here. Use Copy code."); return; }
+    downloads.save({ filename: "auto_coder.txt", data: st.code }).then(() => toast("Saved auto_coder.txt: rename it to " + name)).catch(() => toast("Not saved.")); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([st.code], { type: "text/plain" })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast("Downloaded " + name);
+});
+$("copyBtn").addEventListener("click", () => { if (navigator.clipboard) navigator.clipboard.writeText(st.code).then(() => toast("Copied.")).catch(() => toast("Select the code and press Ctrl+C.")); });
+window.__auto = { st, generate, choose, loadImg };
+robotUI();
+})();
+</script>

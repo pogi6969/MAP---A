@@ -54,6 +54,7 @@ def page(body):
 APPS = [
     ('line', 'Line Sim', 'LineaViper · MOTION 2350 Pro · SPIKE', line),
     ('maze', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),
+    ('auto', 'Auto Coder', 'Upload a track or maze, get the fastest code', rd('robot-lab/src/auto_coder.src.html').replace('@@ENGINE@@', json.dumps(page(line)).replace('</', '<\\/')).replace('@@MAZE@@', json.dumps(page(maze)).replace('</', '<\\/'))),
     ('husky', 'Husky Maze Coder', 'SPIKE + HuskyLens', rd('pybricks-maze/husky_maze_coder.html')),
     ('spikemaze', 'SPIKE Maze Coder', 'SPIKE Prime', rd('pybricks-maze/maze_coder.html')),
     ('spikeline', 'SPIKE Line Coder', 'SPIKE Prime (beta)', rd('pybricks-line/line_coder.html')),
@@ -119,6 +120,7 @@ ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labell
   '<div class="facts"><div class="wide"><p class="ey">What it does</p><ul>'
   '<li><b>Line Sim</b>: LineaViper (4/8/16 sensors), MOTION 2350 Pro (Arduino, 1 to 8 IR sensors) and SPIKE Prime (Pybricks, 1 to 4 colour sensors or a HuskyLens).</li>'
   '<li><b>Maze Runner</b>: maze from a photo, drag and turn the robot, live ultrasonic readings, auto-calibration, flood-fill simulation, Arduino or Pybricks code.</li>'
+  '<li><b>Auto Coder</b>: upload a line track or maze for any robot; it test-drives many settings and writes the fastest program.</li>'
   '<li><b>Coders</b>: SPIKE maze, HuskyLens maze and SPIKE line programs, plus the Viper Wi-Fi control panel.</li></ul></div>'
   '<div><p class="ey">Team</p><p>LEGASCI Robo Warriors Robotics Team</p></div><div><p class="ey">School</p><p>Legazpi City Science High School, Legazpi City, Albay</p></div>'
   '</div></div></div><div class="ovf"><div class="bar"><i></i></div><button type="button" class="go" id="go">Continue</button></div></div>\n')

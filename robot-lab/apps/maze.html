@@ -1795,7 +1795,7 @@ $("copyBtn").addEventListener("click", () => {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(S.code).then(() => toast("Copied.")).catch(sel); else sel();
 });
 window.addEventListener("resize", draw);
-window.__maze = { S, simulate, runSim, update, setImage, genCode, autoCal, world, pose, poseCell, cellPose };
+window.__maze = { S, draw, simulate, runSim, update, setImage, genCode, autoCal, world, pose, poseCell, cellPose };
 if (!restore()) sampleMaze();
 update();
 })();
