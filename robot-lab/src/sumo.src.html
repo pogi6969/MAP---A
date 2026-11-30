@@ -24,10 +24,11 @@
     <section class="card" aria-label="Arena">
       <div class="row">
         <select id="mode" aria-label="Battle"><option value="1">1v1</option><option value="2">1v1v1</option><option value="3">1v1v1v1 (free-for-all)</option></select>
+        <select id="startPos" aria-label="Start position"><option value="out">1 · At the edge, facing the white</option><option value="head" selected>2 · Head-on</option><option value="edgehead">3 · At the edge, head-on</option><option value="free">4 · Free (drag them)</option></select>
         <button type="button" class="btn primary" id="fightBtn">Fight (best of 3)</button>
         <button type="button" class="btn" id="stopBtn">Stop</button>
         <button type="button" class="btn" id="resetBtn">Reset</button>
-        <button type="button" class="btn" id="swapBtn">Start positions</button>
+        <button type="button" class="btn" id="swapBtn">Reset positions</button>
         <select id="spd" aria-label="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
       </div>
       <canvas id="arena" aria-label="Dohyo with your robot and the opponent"></canvas>
@@ -73,16 +74,16 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const PRED = @@PREDATOR@@;
-const KEY = "mrd-sumo:v2";
+const KEY = "mrd-sumo:v3";
 let toastTimer = 0;
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
 /*@@ZIP@@*/
-const CLASSES = { mega: { R: 770, border: 50, line: 200, size: 200, mass: 3, model: "pred", rpm: 500, wheel: 56 }, mini: { R: 385, border: 25, line: 100, size: 100, mass: 0.5, model: "p500", rpm: 2000, wheel: 34 },
+const CLASSES = { mega: { R: 770, border: 50, line: 200, size: 200, mass: 1, model: "pred", rpm: 500, wheel: 56 }, mini: { R: 385, border: 25, line: 100, size: 100, mass: 0.5, model: "p500", rpm: 2000, wheel: 34 },
   micro: { R: 192.5, border: 12.5, line: 50, size: 50, mass: 0.1, model: "p500", rpm: 1000, wheel: 20 } };
 const MODELS = {   // local x forward, y right, origin = drive axle
-  pred: { name: "PREDATOR", fr: 78.9, bk: 78.9, hw: 100, mass: 3, layers: () => [["#3a3f46", PRED.BASE.polys], ["#c81e1e", PRED.TOP.polys], ["rgba(15,15,15,.85)", PRED.COVER.polys]] },
+  pred: { name: "PREDATOR", fr: 78.9, bk: 78.9, hw: 100, mass: 1, layers: () => [["#3a3f46", PRED.BASE.polys], ["#c81e1e", PRED.TOP.polys], ["rgba(15,15,15,.85)", PRED.COVER.polys]] },
   p500: { name: "PREDATOR 500", fr: 70.6, bk: 21, hw: 50, mass: 0.5, layers: () => [["#3a3f46", PRED.B500.polys], ["#c81e1e", PRED.L500.polys.map((p) => p.map(([x, y]) => [x - 21, y - 50]))]] },
-  draco: { name: "DRACOBOT", fr: 104, bk: 96, hw: 100, mass: 3, layers: () => [
+  draco: { name: "DRACOBOT", fr: 104, bk: 96, hw: 100, mass: 1, layers: () => [
     ["#151515", [[[86, -100], [104, -100], [104, 100], [86, 100]]]],                       // black front blade
     ["#f2c200", [[[-96, -78], [86, -78], [86, 78], [-96, 78]]]],                           // yellow frame
     ["#e8b400", [[[-92, -100], [-40, -100], [-40, -80], [-92, -80]], [[-92, 80], [-40, 80], [-40, 100], [-92, 100]]]],   // big yellow wheels
@@ -90,11 +91,11 @@ const MODELS = {   // local x forward, y right, origin = drive axle
     ["#2a6", [[[30, -14], [44, -14], [44, 14], [30, 14]]]]] },
 };
 const F = [
-  ["cls", "Weight class", "mega", "a", [["mega", "Mega sumo: 3 kg, 154 cm ring"], ["mini", "Mini sumo: 500 g, 77 cm ring"], ["micro", "Micro sumo: 100 g, 38.5 cm ring"]]],
+  ["cls", "Weight class", "mega", "a", [["mega", "1 kg sumo: 20 × 20 cm, 154 cm ring"], ["mini", "Mini sumo: 500 g, 77 cm ring"], ["micro", "Micro sumo: 100 g, 38.5 cm ring"]]],
   ["model", "Your robot", "pred", "a", [["pred", "PREDATOR (Predator STL)"], ["p500", "PREDATOR 500 (500 g STL)"], ["draco", "DRACOBOT (URC10 robot)"]]],
   ["opp", "Opponents", "searcher", "a", [["searcher", "Searcher (finds and charges)"], ["charger", "Charger (straight at the nearest)"], ["dodger", "Dodger (side step, then attack)"], ["box", "Box (does not move)"]]],
-  ["oppMass", "Opponent mass (kg)", 3, "a"], ["oppRpm", "Opponent motor rpm", 450, "a"], ["oppWheel", "Opponent wheel Ø (mm)", 56, "a"], ["oppGrip", "Opponent grip (μ)", 0.9, "a"],
-  ["mass", "Mass (kg)", 3, "r"], ["rpm", "Motor rpm (at the wheel)", 500, "r"], ["wheel", "Wheel Ø (mm)", 56, "r"], ["grip", "Tyre grip (μ)", 1.0, "r"],
+  ["oppMass", "Opponent mass (kg)", 1, "a"], ["oppRpm", "Opponent motor rpm", 450, "a"], ["oppWheel", "Opponent wheel Ø (mm)", 56, "a"], ["oppGrip", "Opponent grip (μ)", 0.9, "a"],
+  ["mass", "Mass (kg)", 1, "r"], ["rpm", "Motor rpm (at the wheel)", 500, "r"], ["wheel", "Wheel Ø (mm)", 56, "r"], ["grip", "Tyre grip (μ)", 1.0, "r"],
   ["wedge", "Wedge / blade lift (%)", 35, "r"], ["irRange", "IR range (mm)", 600, "r"], ["diagAng", "Front-left/right angle (°)", 22.5, "r"],
   ["startMs", "Start delay (ms)", 5000, "s"], ["startMove", "Start move", "0", "s", [["0", "Charge straight"], ["1", "Side step left"], ["2", "Side step right"], ["3", "Spin search"]]],
   ["sStyle", "Search", "0", "s", [["0", "Spin in place"], ["1", "Wide arc"], ["2", "Zig-zag"]]],
@@ -319,7 +320,7 @@ function readings(s) {
 /* ---------- program ---------- */
 function genCode() {
   const pin = (id, use) => (use ? $(id).value.trim() || "-1" : "-1"), opp = IRS.filter((k) => on("s" + k)), edg = EDGES.filter((k) => on("e" + k));
-  const v = { MODEL: model().name, CLASS: $("cls").value + " sumo", MASS: num("mass"), RPM: num("rpm"), WHEEL: num("wheel"), OPPTXT: opp.join(", ") || "none", EDGETXT: edg.map((k) => "edge " + k).join(", ") || "none",
+  const v = { MODEL: model().name, CLASS: ($("cls").value === "mega" ? "1 kg" : $("cls").value) + " sumo", MASS: num("mass"), RPM: num("rpm"), WHEEL: num("wheel"), OPPTXT: opp.join(", ") || "none", EDGETXT: edg.map((k) => "edge " + k).join(", ") || "none",
     M1P: num("M1P"), M1D: num("M1D"), M2P: num("M2P"), M2D: num("M2D"), FLIPL: "false", FLIPR: "false", BTNP: Math.round(num("BTN")),
     IRF: pin("pF", on("sF")), IRFL: pin("pFL", on("sFL")), IRFR: pin("pFR", on("sFR")), IRL: pin("pL", on("sL")), IRR: pin("pR", on("sR")), IRB: pin("pB", on("sB")), IRLOW: String(on("irLow")),
     EFL: pin("pEFL", on("eFL")), EFR: pin("pEFR", on("eFR")), STARTMS: Math.round(num("startMs")), STARTMOVE: $("startMove").value, ATK: Math.round(num("atk")), SRCH: Math.round(num("srch")),
@@ -341,23 +342,32 @@ function warnings() {
   for (const k of ["pEFL", "pEFR"]) if (on(k === "pEFL" ? "eFL" : "eFR") && !/^A[0-5]$/i.test($(k).value.trim())) w.push("The " + (k === "pEFL" ? "front-left" : "front-right") + " edge sensor needs an analog pin (A0 to A5).");
   const used = ["M1P", "M1D", "M2P", "M2D"].map((k) => $(k).value.trim()), clash = ["pF", "pFL", "pFR", "pL", "pR", "pB"].filter((k) => used.includes($(k).value.trim()));
   if (clash.length) w.push("A sensor uses a motor pin: " + clash.map((k) => $(k).value).join(", ") + ".");
-  if (Math.max(g.fr + g.bk, 2 * g.hw) > ar.size + 1) w.push(g.name + " (" + Math.round(g.fr + g.bk) + " × " + 2 * g.hw + " mm) is bigger than the " + $("cls").value + " sumo limit of " + ar.size + " × " + ar.size + " mm.");
-  if (num("mass") > CLASSES[$("cls").value].mass) w.push("Mass " + num("mass") + " kg is over the " + $("cls").value + " sumo limit (" + CLASSES[$("cls").value].mass + " kg).");
+  if (Math.max(g.fr + g.bk, 2 * g.hw) > ar.size + 1) w.push(g.name + " (" + Math.round(g.fr + g.bk) + " × " + 2 * g.hw + " mm) is bigger than the " + ($("cls").value === "mega" ? "1 kg" : $("cls").value) + " sumo limit of " + ar.size + " × " + ar.size + " mm.");
+  if (num("mass") > CLASSES[$("cls").value].mass) w.push("Mass " + num("mass") + " kg is over the " + ($("cls").value === "mega" ? "1 kg" : $("cls").value) + " sumo limit (" + CLASSES[$("cls").value].mass + " kg).");
   return w;
 }
 function update() {
-  S.code = genCode(); $("code").textContent = S.code; $("codeInfo").textContent = S.code.split("\n").length + " lines · " + model().name + " · " + $("cls").value + " sumo";
+  S.code = genCode(); $("code").textContent = S.code; $("codeInfo").textContent = S.code.split("\n").length + " lines · " + model().name + " · " + ($("cls").value === "mega" ? "1 kg" : $("cls").value) + " sumo";
   $("warns").innerHTML = warnings().map((s) => "<li>" + s + "</li>").join(""); draw(); save();
 }
-function startPositions() {             // everyone evenly round the ring, facing the centre
-  const N = +$("mode").value, r = arena().R * (N === 1 ? 0.32 : 0.45), at = (ang) => ({ x: r * Math.cos(ang), y: r * Math.sin(ang), th: ang + Math.PI });
-  S.a = at(Math.PI); S.b = []; for (let i = 1; i <= N; i++) S.b.push(at(Math.PI + i * 2 * Math.PI / (N + 1)));
+function startPositions(force) {        // 1 edge facing out, 2 head-on, 3 edge head-on, 4 free (keep the dragged places)
+  const N = +$("mode").value, ar = arena(), sp = $("startPos").value;
+  if (sp === "free" && !force && S.b.length === N) return;
+  const gm = model(), go = oppGeom(), gap = Math.max(gm.hw, go.hw) * 1.15 / Math.sin(Math.PI / (N + 1));
+  const at = (ang, g) => {
+    let r, th;
+    if (sp === "out") { r = ar.R - ar.border - g.fr - 2; th = ang; }
+    else if (sp === "edgehead") { r = ar.R - ar.border - g.bk - 2; th = ang + Math.PI; }
+    else { r = Math.max(ar.line / 2 + g.fr + 4, N > 1 ? gap : 0); th = ang + Math.PI; }
+    return { x: r * Math.cos(ang), y: r * Math.sin(ang), th };
+  };
+  S.a = at(Math.PI, gm); S.b = []; for (let i = 1; i <= N; i++) S.b.push(at(Math.PI + i * 2 * Math.PI / (N + 1), go));
 }
-function ensureOpps() { const N = +$("mode").value; if (S.b.length !== N || S.b.some((p) => !p)) startPositions(); }
+function ensureOpps() { const N = +$("mode").value; if (S.b.length !== N || S.b.some((p) => !p)) startPositions(true); }
 function classDefaults() { const c = arena(); $("model").value = c.model; $("mass").value = c.mass; $("oppMass").value = c.mass; $("rpm").value = c.rpm; $("wheel").value = c.wheel; $("oppRpm").value = Math.round(c.rpm * 0.9); $("oppWheel").value = c.wheel; }
-function save() { try { const o = { a: S.a, b: S.b, mode: $("mode").value, f: {}, c: {} }; for (const f of F) o.f[f[0]] = $(f[0]).value; for (const id of ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"]) o.c[id] = on(id); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
+function save() { try { const o = { a: S.a, b: S.b, mode: $("mode").value, startPos: $("startPos").value, f: {}, c: {} }; for (const f of F) o.f[f[0]] = $(f[0]).value; for (const id of ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"]) o.c[id] = on(id); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
 function restore() { try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if (!o) return; for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
-  for (const id in o.c || {}) if ($(id)) $(id).checked = o.c[id]; if (o.mode) $("mode").value = o.mode; if (o.a) S.a = o.a; if (Array.isArray(o.b)) S.b = o.b; } catch (e) { /* ignore */ } }
+  for (const id in o.c || {}) if ($(id)) $(id).checked = o.c[id]; if (o.mode) $("mode").value = o.mode; if (o.startPos) $("startPos").value = o.startPos; if (o.a) S.a = o.a; if (Array.isArray(o.b)) S.b = o.b; } catch (e) { /* ignore */ } }
 
 /* ---------- events ---------- */
 const cv = $("arena");
@@ -370,19 +380,20 @@ cv.addEventListener("pointerdown", (e) => {
     if (Math.hypot(u - g.fr - r * 3, v) < r + tol) { S.drag = { p, rot: true }; break; }
     if (u > -g.bk - tol && u < g.fr + tol && Math.abs(v) < g.hw + tol) { S.drag = { p, dx: x - p.x, dy: y - p.y }; break; }
   }
-  if (S.drag) { if (S.frames.length) resetRun(); cv.setPointerCapture(e.pointerId); }
+  if (S.drag) { if (S.frames.length) resetRun(); $("startPos").value = "free"; cv.setPointerCapture(e.pointerId); }
 });
 cv.addEventListener("pointermove", (e) => { if (!S.drag) return; const [x, y] = toMM(e), p = S.drag.p;
   if (S.drag.rot) p.th = Math.atan2(y - p.y, x - p.x); else { const R = arena().R; let nx = x - S.drag.dx, ny = y - S.drag.dy; const r = Math.hypot(nx, ny); if (r > R) { nx *= R / r; ny *= R / r; } p.x = nx; p.y = ny; }
   draw(); });
 cv.addEventListener("pointerup", () => { if (S.drag) { S.drag = null; save(); } });
-for (const f of F) $(f[0]).addEventListener("change", () => { if (f[0] === "cls") { classDefaults(); startPositions(); } if (f[0] === "model") $("mass").value = model().mass; resetRun(); autoCal(true); update(); });
+for (const f of F) $(f[0]).addEventListener("change", () => { if (f[0] === "cls") { classDefaults(); startPositions(true); } if (f[0] === "model" && $("startPos").value !== "free") startPositions(true); if (f[0] === "model") $("mass").value = model().mass; resetRun(); autoCal(true); update(); });
 ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"].forEach((id) => $(id).addEventListener("change", () => { resetRun(); update(); }));
-$("mode").addEventListener("change", () => { startPositions(); resetRun(); update(); });
+$("mode").addEventListener("change", () => { startPositions(true); resetRun(); update(); });
 $("fightBtn").addEventListener("click", fight);
 $("stopBtn").addEventListener("click", () => { stopPlay(); setStatus("Paused"); });
 $("resetBtn").addEventListener("click", resetRun);
-$("swapBtn").addEventListener("click", () => { startPositions(); resetRun(); update(); });
+$("swapBtn").addEventListener("click", () => { startPositions(true); resetRun(); update(); });
+$("startPos").addEventListener("change", () => { startPositions(true); resetRun(); update(); });
 $("calBtn").addEventListener("click", () => { autoCal(false); update(); });
 $("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); });
 let downloads = null; const inClaude = !!(window.claude && typeof window.claude.use === "function");

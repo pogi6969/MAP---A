@@ -144,7 +144,7 @@ ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labell
   '<li><b>Line Sim</b>: LineaViper (4/8/16 sensors), MOTION 2350 Pro (Arduino, 1 to 8 IR sensors) and SPIKE Prime (Pybricks, 1 to 4 colour sensors or a HuskyLens).</li>'
   '<li><b>Maze Runner</b>: maze from a photo, drag and turn the robot, live ultrasonic readings, auto-calibration, flood-fill simulation, Arduino or Pybricks code.</li>'
   '<li><b>Auto Coder</b>: upload a line track or maze for any robot; it test-drives many settings and writes the fastest program.</li>'
-  '<li><b>Sumo Simulator</b>: PREDATOR, PREDATOR 500 and DRACOBOT in 1v1 to 4-robot battles, any weight class, motor rpm and sensors; Arduino code for the Cytron URC10.</li>'
+  '<li><b>Sumo Simulator</b>: PREDATOR, PREDATOR 500 and DRACOBOT in 1v1 to 4-robot battles (1 kg, 500 g, 100 g), motor rpm and sensors; Arduino code for the Cytron URC10.</li>'
   '<li><b>Coders</b>: SPIKE maze, HuskyLens maze and SPIKE line programs, plus the Viper Wi-Fi control panel.</li></ul></div>'
   '<div><p class="ey">Team</p><p>LEGASCI Robo Warriors Robotics Team</p></div><div><p class="ey">School</p><p>Legazpi City Science High School, Legazpi City, Albay</p></div>'
   '</div></div></div><div class="ovf"><div class="bar"><i></i></div><button type="button" class="go" id="go">Continue</button></div></div>\n')
