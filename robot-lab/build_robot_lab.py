@@ -128,7 +128,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .pill{font:600 11px ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;padding:5px 8px;border-radius:5px;background:#3a2a24;color:#F6E9D8}
 .pill.allowed,.pill.open{background:#14532d;color:#bbf7d0}.pill.blocked{background:#7f1d1d;color:#fecaca}.pill.waiting{background:#78350f;color:#fde68a}.pill.admin{background:#E9B44C;color:#2A1708}
 .acts{display:flex;gap:6px}.acts button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#120b0b;color:#F6E9D8;border-radius:7px;padding:7px 11px;cursor:pointer}.acts button:disabled{opacity:.4;cursor:default}
-.note{color:#C9B39C;font-size:13px;margin:0}
+.note{color:#C9B39C;font-size:13px;margin:0}\n.share{border:1px solid #3a2a24;border-radius:10px;padding:12px 14px;background:#1d1413}.share h3{margin:0 0 8px;font:700 16px var(--f-h);color:#FBEBD6}\n.share ol{margin:8px 0 0;padding-left:20px;color:#E6D3BE;font-size:13.5px;line-height:1.55}\n.lnk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.lnk span{width:100%;font-size:12px;color:#C9B39C}.lnk code{flex:1;min-width:0;overflow-wrap:anywhere;font:12.5px ui-monospace,Consolas,monospace;color:#FBEBD6;background:#120b0b;border:1px solid #3a2a24;border-radius:6px;padding:7px 9px}\n.lnk button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#B71C25;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer}
 '''
 import base64
 b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
@@ -154,6 +154,11 @@ GATE = PWD + ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" ar
   '<div class="ov adm" id="admin" role="dialog" aria-modal="true" aria-labelledby="admT" hidden><div class="abox"><div class="ahead"><h2 id="admT">Admin: access</h2><button type="button" class="go" id="adminClose">Close</button></div>'
   '<fieldset class="modes"><legend>Who can open the app</legend><label><input type="radio" name="amode" id="modeOpen"> Everyone the link is shared with</label>'
   '<label><input type="radio" name="amode" id="modeApprove"> Only people I approve</label></fieldset>'
+  '<section class="share"><h3>Share the app</h3>'
+  '<div class="lnk"><span>Online app (sign-in, live list, allow/block)</span><code id="lnkApp">https://claude.ai/artifact/FkyaUHYkohYUhMF7Lncr8J</code><button type="button" data-copy="lnkApp">Copy</button></div>'
+  '<div class="lnk"><span>Website (opens with the admin password)</span><code id="lnkWeb">https://pogi6969.github.io/MR.D-ROBOT-SIMULATOR-LEGSCI/</code><button type="button" data-copy="lnkWeb">Copy</button></div>'
+  '<ol><li>Open the online app in claude.ai and press <b>Share</b> at the top right.</li><li>Add people by email (or turn on link sharing): <b>Contributor</b> for students, <b>Editor</b> only for helpers who may allow and block.</li>'
+  '<li>Send them the online link. New people show up below: press <b>Allow</b> (when "Only people I approve" is on) or <b>Block</b>.</li></ol></section>'
   '<p class="ey" id="liveCount"></p><ul class="people" id="people"></ul>'
   '<p class="note" id="admNote" hidden></p><p class="note">Live list from the open app. Block takes effect at once on their screen. To remove someone completely, also take them off in the Share menu.</p></div></div>\n')
 def hub(apps_js, title_tag=True):
@@ -197,7 +202,7 @@ for (const g of GROUPS) {
 let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
 show(first);
 window.__lab = { show, frames };
-const DAVE_BG = "''' + BG + '''", DAVE_CSS = "html,body{background:linear-gradient(rgba(12,7,7,.72),rgba(12,7,7,.72)),url(" + DAVE_BG + ") center 30%/cover fixed!important}";
+const DAVE_BG = "''' + BG + '''", DAVE_CSS = "html,body{background:linear-gradient(rgba(12,7,7,.45),rgba(12,7,7,.55)),url(" + DAVE_BG + ") center/auto 100% no-repeat fixed,#140c0c!important}.card,section.card{background:rgba(20,12,12,.5)!important;backdrop-filter:blur(2px)}";
 let theme = "dark"; try { theme = localStorage.getItem("mrd-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch (e) { /* ignore */ }
 function themeDoc(d) {
   if (!d || !d.documentElement) return;
@@ -207,7 +212,7 @@ function themeDoc(d) {
 }
 function applyTheme() {
   themeDoc(document); document.body.classList.toggle("dave", theme === "dave");
-  document.getElementById("mrdTheme").textContent = theme === "dave" ? DAVE_CSS.replace("rgba(12,7,7,.72),rgba(12,7,7,.72)", "rgba(12,7,7,.35),rgba(12,7,7,.55)") : "";
+  document.getElementById("mrdTheme").textContent = theme === "dave" ? DAVE_CSS.replace("rgba(12,7,7,.45),rgba(12,7,7,.55)", "rgba(12,7,7,.35),rgba(12,7,7,.55)") : "";
   for (const f of Object.values(frames)) { try { themeDoc(f.contentDocument); } catch (e) { /* ignore */ } }
   document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === theme)));
 }
