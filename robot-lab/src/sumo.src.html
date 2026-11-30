@@ -219,7 +219,7 @@ function fightRound(record, seed) {
   }
   function physics(R2) {
     if (R2.out) return;
-    if (t >= (R2.gt || 0)) { R2.gn = 0.85 + rnd() * 0.3; R2.gt = t + 200 + rnd() * 250; }             // grip changes as the tyres slip and bite
+    if (t >= (R2.gt || 0)) { R2.gn = 0.8 + rnd() * 0.4; R2.gt = t + 450 + rnd() * 450; }             // grip changes as the tyres slip and bite
     const lift = R2.lift ? 1 - R2.liftBy : 1, Fmax = R2.grip * (R2.gn || 1) * lift * R2.mass * G, Fmot = 0.6 * R2.mass * G;
     const c = Math.cos(R2.th), s = Math.sin(R2.th), vf = R2.vx * c + R2.vy * s, vl = -R2.vx * s + R2.vy * c;
     const tl = Math.max(-255, Math.min(255, R2.pl)) / 255 * R2.vmax, tr = Math.max(-255, Math.min(255, R2.pr)) / 255 * R2.vmax, vt = (tl + tr) / 2, wt = (tl - tr) / R2.base;
@@ -231,12 +231,14 @@ function fightRound(record, seed) {
   let result = null;
   while (!result) {
     brain(); bots.slice(1).forEach((b, i) => oppBrain(b, i)); bots.forEach(physics); bots.forEach((b) => { b.lift = false; });
-    bots.forEach((b) => { b.touch = false; }); for (const k in eng) { const [i, j] = k.split('-').map(Number); if (!sat(bots[i], bots[i].g, bots[j], bots[j].g)) delete eng[k]; }
+    const cts = []; bots.forEach((b) => { b.touch = false; }); for (const k in eng) { const [i, j] = k.split('-').map(Number); if (!sat(bots[i], bots[i].g, bots[j], bots[j].g)) delete eng[k]; }
     for (let i = 0; i < bots.length; i++) for (let j = i + 1; j < bots.length; j++) {
       const P1 = bots[i], P2 = bots[j]; if (P1.out || P2.out) continue;
       const hit = sat(P1, P1.g, P2, P2.g); if (!hit) continue;
-      P1.touch = P2.touch = true;
+      P1.touch = P2.touch = true; const cpi = i, cpj = j;
       const [d, nx, ny] = hit, ma = P1.mass, mb = P2.mass, rel = (P2.vx - P1.vx) * nx + (P2.vy - P1.vy) * ny;
+      { const u = (P1.vx * nx + P1.vy * ny) * ma / (ma + mb) + (P2.vx * nx + P2.vy * ny) * mb / (ma + mb);
+        cts.push([Math.round((P1.x + P2.x) / 2), Math.round((P1.y + P2.y) / 2), u > 25 ? cpi : u < -25 ? cpj : -1, u > 25 ? cpj : u < -25 ? cpi : -1, Math.round(Math.abs(u)), Math.round(Math.max(0, -rel))]); }
       if (rel < 0) { const jj = -rel / (1 / ma + 1 / mb); P1.vx -= nx * jj / ma; P1.vy -= ny * jj / ma; P2.vx += nx * jj / mb; P2.vy += ny * jj / mb; }
       P1.x -= nx * d * mb / (ma + mb); P1.y -= ny * d * mb / (ma + mb); P2.x += nx * d * ma / (ma + mb); P2.y += ny * d * ma / (ma + mb);
       const f1 = nx * Math.cos(P1.th) + ny * Math.sin(P1.th) > 0.7, f2 = -(nx * Math.cos(P2.th) + ny * Math.sin(P2.th)) > 0.7, key = i + '-' + j;
@@ -250,7 +252,7 @@ function fightRound(record, seed) {
     bots.forEach((b) => { b.ct = b.touch ? (b.ct || 0) + dt : 0; });
     t += dt;
     for (const b of bots) if (!b.out && corners(b, b.g).some(([x, y]) => Math.hypot(x, y) > ar.R)) { b.out = true; outOrder.push(b); }
-    if (record && t % 20 === 0) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]) });
+    if (record && t % 20 === 0) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0, t < (b.slip || 0) ? 1 : 0]), c: cts });
     const left = bots.filter((b) => !b.out);
     if (A.out) result = { w: -1, place: left.length + 1, msg: "You were pushed out at " + ((t - START) / 1000).toFixed(1) + " s" + (N > 1 ? " (place " + (left.length + 1) + " of " + (N + 1) + ")" : "") };
     else if (left.length === 1) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
@@ -289,21 +291,46 @@ function draw() {
   if (cv.width !== size * dpr) { cv.width = size * dpr; cv.height = size * dpr; }
   S.geo = { k, size };
   const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = col("--sunk"); x.fillRect(0, 0, size, size);
-  x.save(); x.translate(size / 2, size / 2); x.scale(k, k);
+  const fr0 = S.frames.length ? S.frames[Math.floor(S.idx)] : null, big = fr0 && fr0.c && fr0.c.some((c) => c[5] > 80 || c[4] > 150);
+  const sh = big ? (Math.sin(S.idx * 7.3) * 4) : 0, sv = big ? (Math.cos(S.idx * 9.1) * 4) : 0;
+  x.save(); x.translate(size / 2 + sh, size / 2 + sv); x.scale(k, k);
   x.fillStyle = "#f2f2f2"; x.beginPath(); x.arc(0, 0, ar.R, 0, 7); x.fill();
   x.fillStyle = "#0b0b0b"; x.beginPath(); x.arc(0, 0, ar.R - ar.border, 0, 7); x.fill();
   x.fillStyle = "#8a5a2b"; const lw = ar.line / 20; x.fillRect(-ar.line / 2 - lw / 2, -ar.line / 2, lw, ar.line); x.fillRect(ar.line / 2 - lw / 2, -ar.line / 2, lw, ar.line);
   const fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null, N = +$("mode").value;
   const pose = (i) => (fr ? { x: fr.p[i][0], y: fr.p[i][1], th: fr.p[i][2], out: fr.p[i][3] } : i === 0 ? S.a : S.b[i - 1]);
   const A = pose(0), opps = []; for (let i = 1; i <= N; i++) { const p = pose(i); if (p && !p.out) opps.push({ p, g: oppGeom() }); }
+  const fi = Math.floor(S.idx), nm = (i) => (i === 0 ? model().name : "BOT " + i);
+  if (fr) {                                // tyre marks: where each robot drove in the last 1.5 s
+    x.lineCap = "round"; x.lineWidth = Math.max(3, arena().size * 0.08);
+    for (let i = 0; i <= N; i++) { x.strokeStyle = i === 0 ? "rgba(242,183,5,.16)" : "rgba(255,255,255,.12)"; x.beginPath();
+      for (let k = Math.max(0, fi - 75); k <= fi; k++) { const q = S.frames[k].p[i]; if (!q || S.frames[k].round !== fr.round) continue; k === Math.max(0, fi - 75) ? x.moveTo(q[0], q[1]) : x.lineTo(q[0], q[1]); } x.stroke(); }
+  }
   for (let i = 1; i <= N; i++) { const p = pose(i); if (p) drawOpp(x, p, !fr, i, p.out); }
   const s = sense(A, opps); drawMe(x, A, s, !fr, A.out);
+  let say = "";
+  if (fr && fr.c && fr.c.length) {         // contact: sparks where they meet, arrow for who is pushing whom
+    for (const [cx, cy, pu, vi, sp, hitv] of fr.c) {
+      let sd = (fi * 9301 + cx * 7 + cy * 13) % 233280; const r2 = () => (sd = (sd * 9301 + 49297) % 233280) / 233280, sz = arena().size;
+      const n = sp > 60 || hitv > 60 ? 12 : 6; x.lineWidth = Math.max(2, sz * 0.012);
+      for (let q = 0; q < n; q++) { const a2 = r2() * 6.283, l = sz * (0.08 + r2() * 0.18); x.strokeStyle = r2() < 0.5 ? "#FFD23F" : "#FF7A00"; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a2) * l, cy + Math.sin(a2) * l); x.stroke(); }
+      if (pu >= 0) { const P1 = fr.p[pu], P2 = fr.p[vi], ang = Math.atan2(P2[1] - P1[1], P2[0] - P1[0]), L = sz * 0.55, w = sz * 0.07;
+        x.save(); x.translate(cx, cy); x.rotate(ang); x.fillStyle = "rgba(220,38,38,.9)"; x.beginPath(); x.moveTo(-L * 0.2, -w / 2); x.lineTo(L * 0.5, -w / 2); x.lineTo(L * 0.5, -w * 1.3); x.lineTo(L, 0); x.lineTo(L * 0.5, w * 1.3); x.lineTo(L * 0.5, w / 2); x.lineTo(-L * 0.2, w / 2); x.closePath(); x.fill(); x.restore();
+        if (!say) say = nm(pu) + " IS PUSHING " + nm(vi) + "!"; }
+      else if (!say) { const pr = fr.c[0]; say = "LOCKED! PUSHING HEAD TO HEAD"; }
+    }
+  }
+  if (fr && !say) { const prev = S.frames[Math.max(0, fi - 1)]; for (let i = 0; i <= N; i++) { if (fr.p[i][3] && prev && prev.round === fr.round && !prev.p[i][3]) say = nm(i) + " IS OUT!"; else if (fr.p[i][4]) say = say || nm(i) + " ESCAPES THE PUSH!"; } }
+  if (fr && !say && fr.t >= num("startMs") + 700 && !fr.end) say = "SEARCHING…";
+  S.say = say;
   x.restore();
   if (fr) {                               // big live text: countdown, HAJIME, result
     const st = num("startMs"), left = st - fr.t; let txt = "";
     if (left > 0) txt = left > 3000 ? "Round " + fr.round : String(Math.ceil(left / 1000));
     else if (fr.t - st < 700) txt = "HAJIME!";
     else if (fr.end) { const r = S.rounds[fr.round - 1]; txt = r ? (r.w > 0 ? "YOU WIN" : r.w < 0 ? "YOU LOSE" : "DRAW") : ""; }
+    if (S.say && !txt) { x.save(); x.font = "800 26px Space Grotesk, Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "top"; const w = x.measureText(S.say).width + 28;
+      x.fillStyle = "rgba(0,0,0,.72)"; x.fillRect(size / 2 - w / 2, 14, w, 40); x.fillStyle = /OUT/.test(S.say) ? "#ff6b6b" : /PUSH|LOCK/.test(S.say) ? "#FFD23F" : "#e5e7eb"; x.fillText(S.say, size / 2, 21); x.restore(); }
     if (txt) { x.save(); x.font = "800 64px Space Grotesk, Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 8; x.strokeStyle = "rgba(0,0,0,.75)"; x.fillStyle = txt === "YOU LOSE" ? "#ff6b6b" : "#F2B705";
       x.strokeText(txt, size / 2, size / 2); x.fillText(txt, size / 2, size / 2); x.restore(); }
   }
