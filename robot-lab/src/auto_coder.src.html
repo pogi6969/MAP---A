@@ -99,7 +99,7 @@ tr.sel td{color:var(--gold)}tbody tr{cursor:pointer}tbody tr:hover td{background
 <script>
 (() => {
 "use strict";
-const ENGINE = @@ENGINE@@, MAZE = @@MAZE@@;
+const ENGINE = @@ENGINE@@, MAZE = @@MAZE@@, KIND = "@@KIND@@";
 const $ = (id) => document.getElementById(id);
 const st = { img: null, ready: false, L: 0, results: [], pick: null, frames: [], code: "", busy: false, raf: 0, white: false };
 let E = null, V = null, ME = null, M = null, tt = 0;
@@ -313,6 +313,7 @@ $("dlBtn").addEventListener("click", () => {
 });
 $("copyBtn").addEventListener("click", () => { if (navigator.clipboard) navigator.clipboard.writeText(st.code).then(() => toast("Copied.")).catch(() => toast("Select the code and press Ctrl+C.")); });
 window.__auto = { st, generate, choose, loadImg };
+[...$("robot").options].forEach((o) => { if ((o.value[0] === "m") !== (KIND === "maze")) o.remove(); });
 robotUI();
 })();
 </script>

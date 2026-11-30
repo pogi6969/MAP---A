@@ -51,16 +51,24 @@ def page(body):
         return body.replace('<head>', '<head>' + SHIM, 1)
     return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             + SHIM + '</head><body>\n' + body + '\n</body></html>\n')
+AUTO = rd('robot-lab/src/auto_coder.src.html').replace('@@ENGINE@@', json.dumps(page(line)).replace('</', '<\\/')).replace('@@MAZE@@', json.dumps(page(maze)).replace('</', '<\\/'))
+def auto(kind):
+    t = AUTO.replace('@@KIND@@', kind)
+    if kind == 'line':
+        return t.replace('<title>Auto Coder</title>', '<title>Line Auto Coder</title>').replace('<h1>Auto Coder</h1>', '<h1>Line Auto Coder</h1>').replace('Upload track or maze', 'Upload line track')
+    return t.replace('<title>Auto Coder</title>', '<title>Maze Auto Coder</title>').replace('<h1>Auto Coder</h1>', '<h1>Maze Auto Coder</h1>').replace('Upload track or maze', 'Upload maze')
+# (id, group, sub-tab name, tooltip, page)
 APPS = [
-    ('line', 'Line Sim', 'LineaViper · MOTION 2350 Pro · SPIKE', line),
-    ('maze', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),
-    ('auto', 'Auto Coder', 'Upload a track or maze, get the fastest code', rd('robot-lab/src/auto_coder.src.html').replace('@@ENGINE@@', json.dumps(page(line)).replace('</', '<\\/')).replace('@@MAZE@@', json.dumps(page(maze)).replace('</', '<\\/'))),
-    ('husky', 'Husky Maze Coder', 'SPIKE + HuskyLens', rd('pybricks-maze/husky_maze_coder.html')),
-    ('spikemaze', 'SPIKE Maze Coder', 'SPIKE Prime', rd('pybricks-maze/maze_coder.html')),
-    ('spikeline', 'SPIKE Line Coder', 'SPIKE Prime (beta)', rd('pybricks-line/line_coder.html')),
-    ('viper', 'Viper Control', 'LineaViper Wi-Fi panel', rd('linea-viper-web/index.html')),
+    ('line', 'Line Simulator', 'Simulator', 'Line tracks: LineaViper, MOTION 2350 Pro, SPIKE', line),
+    ('spikeline', 'Line Simulator', 'SPIKE line coder', 'SPIKE Prime line coder (beta)', rd('pybricks-line/line_coder.html')),
+    ('viper', 'Line Simulator', 'Viper Wi-Fi', 'LineaViper Wi-Fi control panel', rd('linea-viper-web/index.html')),
+    ('maze', 'Maze Simulator', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),
+    ('husky', 'Maze Simulator', 'HuskyLens maze coder', 'SPIKE + HuskyLens maze coder', rd('pybricks-maze/husky_maze_coder.html')),
+    ('spikemaze', 'Maze Simulator', 'SPIKE maze coder', 'SPIKE Prime maze coder', rd('pybricks-maze/maze_coder.html')),
+    ('autoline', 'Line Auto Coder', '', 'Upload a line track, get the fastest code', auto('line')),
+    ('automaze', 'Maze Auto Coder', '', 'Upload a maze, get the fastest code', auto('maze')),
 ]
-for key, name, sub, body in APPS:
+for key, grp, name, sub, body in APPS:
     wr('robot-lab/apps/%s.html' % key, page(body))
 
 HUB_CSS = '''
@@ -72,16 +80,17 @@ HUB_CSS = '''
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 var(--f-b);display:flex;flex-direction:column}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(16px,env(safe-area-inset-left,0px));background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{font:700 18px/1 var(--f-h);letter-spacing:.02em;white-space:nowrap}.brand span{color:var(--accent)}
-nav{display:flex;gap:4px;overflow-x:auto;max-width:100%;scrollbar-width:thin}
-nav button{font:600 13px/1.15 var(--f-b);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 11px;border-radius:9px;cursor:pointer;white-space:nowrap;text-align:left}
+nav{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}
+nav button{font:600 13px/1 var(--f-b);border:1px solid transparent;background:transparent;color:var(--muted);padding:9px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;text-align:left}
 nav button small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
 nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 nav button[aria-selected="true"] small{color:var(--accent-ink);opacity:.85}
+nav button:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
 nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{flex:1;position:relative;min-height:0}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
 
-.brand{display:flex;align-items:center;gap:10px}.brand img{width:52px;height:52px;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.brand{display:flex;align-items:center;gap:10px}.brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .aboutBtn{margin-left:auto;font:600 13px var(--f-b);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 12px;border-radius:9px;cursor:pointer}
 .ov{position:fixed;inset:0;z-index:50;background:#140c0c;color:#F6E9D8;display:flex;flex-direction:column;font-family:var(--f-b)}
 .ov[hidden]{display:none}
@@ -107,8 +116,8 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .go{font:600 16px var(--f-b);background:#B71C25;color:#fff;border:0;border-radius:8px;padding:14px 24px;cursor:pointer}
 .go:focus-visible,.aboutBtn:focus-visible{outline:2px solid #E9B44C;outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width 2.4s linear}}
-.who{font-size:12.5px;color:var(--muted);margin-left:auto}.who+.aboutBtn{margin-left:0}
-.gate{z-index:60;align-items:center;justify-content:center}.gbox{max-width:460px;text-align:center;padding:24px}.gbox img{width:160px;height:160px;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.whoami{font-size:12.5px;color:var(--muted);margin-left:auto}.whoami+.aboutBtn{margin-left:0}\n.subnav{display:flex;flex-wrap:wrap;gap:4px;padding:6px max(16px,env(safe-area-inset-left,0px));background:var(--bg);border-bottom:1px solid var(--line)}.subnav[hidden]{display:none}\n.subnav button{font:500 12.5px/1 var(--f-b);border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;cursor:pointer}\n.subnav button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}.subnav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#pwd{z-index:70}.gate{z-index:60;align-items:center;justify-content:center}.gbox{max-width:460px;text-align:center;padding:24px}.gbox img{width:160px;height:160px;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .gbox h1{font-size:30px;margin:18px 0 10px}.gbox p{color:#E6D3BE;font-size:16px;line-height:1.5}.gate[data-kind=blocked] .gbox p{color:#FCA5A5}
 .adm{z-index:55;align-items:center}.abox{width:min(760px,100%);overflow:auto;padding:24px max(16px,3vw);display:flex;flex-direction:column;gap:14px}
 .ahead{display:flex;justify-content:space-between;align-items:center;gap:12px}.ahead h2{font:700 26px var(--f-h);margin:0}
@@ -137,35 +146,43 @@ ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labell
   '<li><b>Coders</b>: SPIKE maze, HuskyLens maze and SPIKE line programs, plus the Viper Wi-Fi control panel.</li></ul></div>'
   '<div><p class="ey">Team</p><p>LEGASCI Robo Warriors Robotics Team</p></div><div><p class="ey">School</p><p>Legazpi City Science High School, Legazpi City, Albay</p></div>'
   '</div></div></div><div class="ovf"><div class="bar"><i></i></div><button type="button" class="go" id="go">Continue</button></div></div>\n')
-GATE = ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT" hidden><div class="gbox"><img src="' + LOGO + '" alt="">'
-  '<h1 id="gateT">MR.D SIMULATOR LEGSCI</h1><p id="gateMsg"></p></div></div>'
+PWD = ('<div class="ov gate" id="pwd" role="dialog" aria-modal="true" aria-labelledby="pwdT" hidden><form class="gbox" id="pwdForm"><h1 id="pwdT">Admin login</h1>'
+  '<input id="pwdIn" type="password" autocomplete="current-password" placeholder="Admin password" aria-label="Admin password" class="pwin">'
+  '<p id="pwdMsg"></p><div class="pwbtns"><button type="button" class="aboutBtn" id="pwdCancel">Cancel</button><button class="go" type="submit">Log in</button></div></form></div>')
+GATE = PWD + ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT" hidden><div class="gbox"><img src="' + LOGO + '" alt="">'
+  '<h1 id="gateT">MR.D SIMULATOR LEGSCI</h1><p id="gateMsg"></p><button type="button" class="go" id="gateAdmin" hidden>Admin login</button></div></div>'
   '<div class="ov adm" id="admin" role="dialog" aria-modal="true" aria-labelledby="admT" hidden><div class="abox"><div class="ahead"><h2 id="admT">Admin: access</h2><button type="button" class="go" id="adminClose">Close</button></div>'
   '<fieldset class="modes"><legend>Who can open the app</legend><label><input type="radio" name="amode" id="modeOpen"> Everyone the link is shared with</label>'
   '<label><input type="radio" name="amode" id="modeApprove"> Only people I approve</label></fieldset>'
   '<p class="ey" id="liveCount"></p><ul class="people" id="people"></ul>'
-  '<p class="note">Live list from the open app. Block takes effect at once on their screen. To remove someone completely, also take them off in the Share menu.</p></div></div>\n')
+  '<p class="note" id="admNote" hidden></p><p class="note">Live list from the open app. Block takes effect at once on their screen. To remove someone completely, also take them off in the Share menu.</p></div></div>\n')
 def hub(apps_js, title_tag=True):
     return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
         '<style>' + HUB_CSS + '</style>\n'
-        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="who" id="who"></span><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
-        '<main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<div class="subnav" id="subnav" role="tablist" aria-label="Tools in this simulator" hidden></div><main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
 document.getElementById("go").addEventListener("click", () => { about(false); if (window.__afterAbout) window.__afterAbout(); });
 document.getElementById("aboutBtn").addEventListener("click", () => about(true));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ov.hidden) about(false); });
 about(true);
-const tabs = document.getElementById("tabs"), main = document.getElementById("main"), frames = {};
+const tabs = document.getElementById("tabs"), subnav = document.getElementById("subnav"), main = document.getElementById("main"), frames = {};
+const GROUPS = [...new Set(APPS.map((a) => a.group))], lastIn = {};
 function show(id) {
   if (!APPS.some((a) => a.id === id)) id = APPS[0].id;
+  const cur = APPS.find((a) => a.id === id); lastIn[cur.group] = id;
+  tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.g === cur.group)));
+  const subs = APPS.filter((a) => a.group === cur.group);
+  subnav.hidden = subs.length < 2;
+  subnav.replaceChildren(...subs.map((a) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.textContent = a.name; b.title = a.sub;
+    b.setAttribute("aria-selected", String(a.id === id)); b.addEventListener("click", () => show(a.id)); return b; }));
   for (const a of APPS) {
     const on = a.id === id;
-    tabs.querySelector('[data-id="' + a.id + '"]').setAttribute("aria-selected", String(on));
     if (on && !frames[a.id]) {
-      const f = document.createElement("iframe"); f.title = a.name; f.setAttribute("allow", "clipboard-write");
-      if (a.html) f.srcdoc = a.html; else f.src = a.src;
-      main.append(f); frames[a.id] = f;
+      const f = document.createElement("iframe"); f.title = a.group + (a.name ? ": " + a.name : ""); f.setAttribute("allow", "clipboard-write");
+      f.srcdoc = a.html; main.append(f); frames[a.id] = f;
     }
     if (frames[a.id]) frames[a.id].hidden = !on;
   }
@@ -173,9 +190,9 @@ function show(id) {
   try { localStorage.setItem("mrd-simulator-legsci:tab", id); } catch (e) { /* ignore */ }
   if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
 }
-for (const a of APPS) {
-  const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.id = a.id;
-  b.innerHTML = a.name + "<small>" + a.sub + "</small>"; b.addEventListener("click", () => show(a.id)); tabs.append(b);
+for (const g of GROUPS) {
+  const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.g = g; b.textContent = g;
+  b.addEventListener("click", () => show(lastIn[g] || APPS.find((a) => a.group === g).id)); tabs.append(b);
 }
 let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
 show(first);
@@ -184,10 +201,10 @@ window.__lab = { show, frames };
 </script>
 ''')
 j = lambda o: json.dumps(o).replace('</', '<\\/')
-inline = j([{'id': k, 'name': n, 'sub': s, 'html': page(b)} for k, n, s, b in APPS])
+inline = j([{'id': k, 'group': g, 'name': n, 'sub': s, 'html': page(b)} for k, g, n, s, b in APPS])
 wr('robot-lab/robot_lab.html', '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
    + hub(inline).replace('</style>\n', '</style>\n</head><body>\n', 1) + '</body></html>\n')
 if '--artifact' in sys.argv:
     out = sys.argv[sys.argv.index('--artifact') + 1]; os.makedirs(out, exist_ok=True)
     open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(hub(inline))
-print('built', ', '.join('%s %d KB' % (k, len(page(b)) // 1024) for k, n, s, b in APPS), '| robot_lab.html %d KB' % (len(inline) // 1024))
+print('built', ', '.join('%s %d KB' % (k, len(page(b)) // 1024) for k, g, n, s, b in APPS), '| robot_lab.html %d KB' % (len(inline) // 1024))
