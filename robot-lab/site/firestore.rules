@@ -1,0 +1,20 @@
+rules_version = '2';
+// MR.D SIMULATOR LEGSCI: paste into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    // admins: create one document per admin by hand in the console (document id = the admin's User UID)
+    match /admins/{uid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if false; }
+    // one document per user: they may update their own visit info but never their own status
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.status == 'pending';
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+                     && request.resource.data.status == resource.data.status
+                     && request.resource.data.get('terminated', false) == resource.data.get('terminated', false));
+      allow delete: if isAdmin();
+    }
+    match /settings/{doc} { allow read: if signedIn(); allow write: if isAdmin(); }
+  }
+}

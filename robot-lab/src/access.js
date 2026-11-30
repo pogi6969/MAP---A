@@ -2,8 +2,9 @@
 const A = { ok: false, admin: false, me: null, mode: "open", grant: "", grants: {}, visits: {}, peers: [], user: null, db: null, room: null, aboutDone: false, tab: "" };
 const $g = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 function gate(msg, kind) { const g = $g("gate"); if (!msg) { g.hidden = true; return; } $g("gateMsg").textContent = msg; g.dataset.kind = kind || ""; g.hidden = !A.aboutDone; }
-window.__afterAbout = () => { A.aboutDone = true; if (A.offline) { $g("gate").hidden = unlocked; return; } decide(); };
+window.__afterAbout = () => { A.aboutDone = true; if (A.site) { siteDecide(); return; } if (A.offline) { $g("gate").hidden = unlocked; return; } decide(); };
 $g("gateAdmin").addEventListener("click", () => $g("adminBtn").click());
+A.tab = location.hash.slice(1);
 window.__onTab = (id) => { A.tab = id; if (A.room) A.room.presence({ tab: id }).catch(() => {}); };
 function decide() {
   if (!A.user) return;
@@ -16,6 +17,7 @@ function decide() {
   else gate("");
 }
 async function startAccess() {
+  if (!(window.claude && typeof window.claude.use === "function") && SITE.on) { siteStart().catch((e) => siteGate("Could not reach the login service. Check the internet and reload.", "blocked")); return; }
   if (!(window.claude && typeof window.claude.use === "function")) {     // downloaded copy: locked unless the admin password is entered
     if (unlocked) { $g("who").textContent = "Admin (website)"; return; }
     A.offline = true; A.user = null; $g("gateAdmin").hidden = false;
@@ -45,6 +47,7 @@ async function startAccess() {
 const ago = (t) => { if (!t) return "-"; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
 const TABS = { line: "Line Sim", maze: "Maze Runner", auto: "Auto Coder", husky: "Husky Maze Coder", spikemaze: "SPIKE Maze Coder", spikeline: "SPIKE Line Coder", viper: "Viper Control" };
 async function renderAdmin() {
+  if (A.site) return siteRender();
   if (!unlocked || $g("admin").hidden) return;
   if (!A.user) { $g("modeOpen").disabled = $g("modeApprove").disabled = true; $g("liveCount").textContent = "Live list"; $g("people").innerHTML = "<li><small>The live list, allow and block work on the online app link (above), where people sign in.</small></li>"; return; }
   $g("modeOpen").checked = A.mode === "open"; $g("modeApprove").checked = A.mode === "approve";
@@ -72,7 +75,7 @@ function openAdmin() {
   $g("admNote").hidden = A.admin || !A.user; $g("admNote").textContent = "Password correct, but this claude.ai account is not the app's owner or an Editor: you can watch, but only the owner's account can allow, block or change the mode.";
   renderAdmin();
 }
-$g("adminBtn").addEventListener("click", () => { if (unlocked) { openAdmin(); return; } $g("pwd").hidden = false; $g("pwdMsg").textContent = ""; $g("pwdIn").value = ""; $g("pwdIn").focus(); });
+$g("adminBtn").addEventListener("click", () => { if (A.site) { if (!window.__siteAdminOpen()) alert("Only the admin account can open this."); return; } if (unlocked) { openAdmin(); return; } $g("pwd").hidden = false; $g("pwdMsg").textContent = ""; $g("pwdIn").value = ""; $g("pwdIn").focus(); });
 $g("pwdCancel").addEventListener("click", () => { $g("pwd").hidden = true; });
 $g("pwdForm").addEventListener("submit", async (e) => { e.preventDefault();
   if ((await sha(PW.salt + $g("pwdIn").value.trim())) === PW.hash) { unlocked = true; try { sessionStorage.setItem("mrd-admin", "1"); } catch (er) { /* ignore */ } $g("pwd").hidden = true;
@@ -83,9 +86,9 @@ document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("clic
   const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(done).catch(() => { const r = document.createRange(); r.selectNodeContents($g(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); });
   else { const r = document.createRange(); r.selectNodeContents($g(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); } }));
-$g("people").addEventListener("click", async (e) => { const b = e.target.closest("button[data-a]"); if (!b || !A.db) return; b.disabled = true;
+$g("people").addEventListener("click", async (e) => { if (A.site) return; const b = e.target.closest("button[data-a]"); if (!b || !A.db) return; b.disabled = true;
   try { await A.db.doc("grants/" + b.dataset.id).set({ status: b.dataset.a, at: Date.now() }); } catch (err) { alert("Could not save: " + (err && err.code || err)); } });
-["modeOpen", "modeApprove"].forEach((id) => $g(id).addEventListener("change", async () => { if (!A.db) return;
+["modeOpen", "modeApprove"].forEach((id) => $g(id).addEventListener("change", async () => { if (A.site || !A.db) return;
   try { await A.db.doc("settings/access").set({ mode: $g("modeApprove").checked ? "approve" : "open", at: Date.now() }); } catch (err) { alert("Could not save: " + (err && err.code || err)); } }));
 setInterval(() => { if (!$g("admin").hidden) renderAdmin(); }, 30000);
 startAccess().catch(() => {});

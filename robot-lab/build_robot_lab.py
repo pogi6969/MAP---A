@@ -128,7 +128,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .pill{font:600 11px ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;padding:5px 8px;border-radius:5px;background:#3a2a24;color:#F6E9D8}
 .pill.allowed,.pill.open{background:#14532d;color:#bbf7d0}.pill.blocked{background:#7f1d1d;color:#fecaca}.pill.waiting{background:#78350f;color:#fde68a}.pill.admin{background:#E9B44C;color:#2A1708}
 .acts{display:flex;gap:6px}.acts button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#120b0b;color:#F6E9D8;border-radius:7px;padding:7px 11px;cursor:pointer}.acts button:disabled{opacity:.4;cursor:default}
-.note{color:#C9B39C;font-size:13px;margin:0}\n.share{border:1px solid #3a2a24;border-radius:10px;padding:12px 14px;background:#1d1413}.share h3{margin:0 0 8px;font:700 16px var(--f-h);color:#FBEBD6}\n.share ol{margin:8px 0 0;padding-left:20px;color:#E6D3BE;font-size:13.5px;line-height:1.55}\n.lnk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.lnk span{width:100%;font-size:12px;color:#C9B39C}.lnk code{flex:1;min-width:0;overflow-wrap:anywhere;font:12.5px ui-monospace,Consolas,monospace;color:#FBEBD6;background:#120b0b;border:1px solid #3a2a24;border-radius:6px;padding:7px 9px}\n.lnk button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#B71C25;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer}
+.note{color:#C9B39C;font-size:13px;margin:0}\n.sform{display:flex;flex-direction:column;gap:12px;text-align:left;margin-top:8px}.sform label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#E9C7A0}\n.sform input{font:500 16px var(--f-b);padding:11px 13px;border-radius:9px;border:1px solid #3a2a24;background:#1d1413;color:#F6E9D8}.sform #sMsg{margin:0;min-height:1.2em;font-size:14px;color:#FCA5A5}\n.slinks{display:flex;justify-content:space-between;gap:10px}.slinks button{border:0;background:none;color:#E9B44C;font:600 13px var(--f-b);cursor:pointer;padding:6px 0}.slinks button:focus-visible{outline:2px solid #E9B44C}\n.share{border:1px solid #3a2a24;border-radius:10px;padding:12px 14px;background:#1d1413}.share h3{margin:0 0 8px;font:700 16px var(--f-h);color:#FBEBD6}\n.share ol{margin:8px 0 0;padding-left:20px;color:#E6D3BE;font-size:13.5px;line-height:1.55}\n.lnk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.lnk span{width:100%;font-size:12px;color:#C9B39C}.lnk code{flex:1;min-width:0;overflow-wrap:anywhere;font:12.5px ui-monospace,Consolas,monospace;color:#FBEBD6;background:#120b0b;border:1px solid #3a2a24;border-radius:6px;padding:7px 9px}\n.lnk button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#B71C25;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer}
 '''
 import base64
 b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
@@ -150,7 +150,11 @@ PWD = ('<div class="ov gate" id="pwd" role="dialog" aria-modal="true" aria-label
   '<input id="pwdIn" type="password" autocomplete="current-password" placeholder="Admin password" aria-label="Admin password" class="pwin">'
   '<p id="pwdMsg"></p><div class="pwbtns"><button type="button" class="aboutBtn" id="pwdCancel">Cancel</button><button class="go" type="submit">Log in</button></div></form></div>')
 GATE = PWD + ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT" hidden><div class="gbox"><img src="' + LOGO + '" alt="">'
-  '<h1 id="gateT">MR.D SIMULATOR LEGSCI</h1><p id="gateMsg"></p><button type="button" class="go" id="gateAdmin" hidden>Admin login</button></div></div>'
+  '<h1 id="gateT">MR.D SIMULATOR LEGSCI</h1><p id="gateMsg"></p><button type="button" class="go" id="gateAdmin" hidden>Admin login</button>'
+  '<form id="siteForm" class="sform" hidden><label id="sNameRow" hidden>Name<input id="sName" autocomplete="name"></label><label>Email<input id="sEmail" type="email" autocomplete="email" required></label>'
+  '<label>Password<input id="sPw" type="password" autocomplete="current-password" required minlength="6"></label><p id="sMsg" role="status"></p><button class="go" id="sGo" type="submit">Log in</button>'
+  '<div class="slinks"><button type="button" id="sSwitch">Create an account</button><button type="button" id="sForgot">Forgot password</button></div></form>'
+  '<button type="button" class="aboutBtn" id="siteOut" hidden>Sign out</button></div></div>'
   '<div class="ov adm" id="admin" role="dialog" aria-modal="true" aria-labelledby="admT" hidden><div class="abox"><div class="ahead"><h2 id="admT">Admin: access</h2><button type="button" class="go" id="adminClose">Close</button></div>'
   '<fieldset class="modes"><legend>Who can open the app</legend><label><input type="radio" name="amode" id="modeOpen"> Everyone the link is shared with</label>'
   '<label><input type="radio" name="amode" id="modeApprove"> Only people I approve</label></fieldset>'
@@ -165,7 +169,7 @@ def hub(apps_js, title_tag=True):
     return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
         '<style>' + HUB_CSS + '</style><style id="mrdTheme"></style>\n'
-        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><div class="themes" role="group" aria-label="Theme"><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button><button type="button" data-t="dave">Dave</button></div><button type="button" class="aboutBtn" id="adminBtn">Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><div class="themes" role="group" aria-label="Theme"><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button><button type="button" data-t="dave">Dave</button></div><button type="button" class="aboutBtn" id="signOutBtn" hidden>Sign out</button><button type="button" class="aboutBtn" id="adminBtn">Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
         '<div class="subnav" id="subnav" role="tablist" aria-label="Tools in this simulator" hidden></div><main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
@@ -221,13 +225,16 @@ document.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click",
 new MutationObserver(() => { for (const f of Object.values(frames)) if (!f.dataset.th) { f.dataset.th = "1"; f.addEventListener("load", () => themeDoc(f.contentDocument)); try { themeDoc(f.contentDocument); } catch (e) { /* ignore */ } } }).observe(main, { childList: true });
 for (const f of Object.values(frames)) { f.dataset.th = "1"; f.addEventListener("load", () => themeDoc(f.contentDocument)); }
 applyTheme();
-''' + open(os.path.join(ROOT, 'robot-lab/src/access.js'), encoding='utf-8').read() + '''})();
+''' + open(os.path.join(ROOT, 'robot-lab/src/site_auth.js'), encoding='utf-8').read() + open(os.path.join(ROOT, 'robot-lab/src/access.js'), encoding='utf-8').read() + '''})();
 </script>
 ''')
 j = lambda o: json.dumps(o).replace('</', '<\\/')
 inline = j([{'id': k, 'group': g, 'name': n, 'sub': s, 'html': page(b)} for k, g, n, s, b in APPS])
 wr('robot-lab/robot_lab.html', '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
    + hub(inline).replace('</style>\n', '</style>\n</head><body>\n', 1) + '</body></html>\n')
+if '--site' in sys.argv:                      # website copy: loads firebase-config.js for the sign-in page
+    out = sys.argv[sys.argv.index('--site') + 1]
+    open(out, 'w', encoding='utf-8').write(open(os.path.join(ROOT, 'robot-lab/robot_lab.html'), encoding='utf-8').read().replace('<script>\n(() => {', '<script src="firebase-config.js"></script>\n<script>\n(() => {', 1))
 if '--artifact' in sys.argv:
     out = sys.argv[sys.argv.index('--artifact') + 1]; os.makedirs(out, exist_ok=True)
     open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(hub(inline))
