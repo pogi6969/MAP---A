@@ -115,7 +115,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .bar{flex:1;height:4px;background:#3a2a24;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#E9B44C}
 .go{font:600 16px var(--f-b);background:#B71C25;color:#fff;border:0;border-radius:8px;padding:14px 24px;cursor:pointer}
 .go:focus-visible,.aboutBtn:focus-visible{outline:2px solid #E9B44C;outline-offset:2px}
-@media (prefers-reduced-motion:no-preference){.bar i{transition:width 2.4s linear}}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width 2.4s linear}}\n:root[data-theme=light]{--bg:#EEF1F4;--panel:#fff;--ink:#141A21;--muted:#59636F;--line:#D3D9E0;--accent:#D4261C;--accent-ink:#fff;color-scheme:light}\n.themes{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;background:var(--bg)}\n.themes button{font:600 12px/1 var(--f-b);border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;cursor:pointer}\n.themes button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}.themes button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\nbody.dave .top{background:rgba(22,12,12,.78);backdrop-filter:blur(6px)}body.dave .subnav{background:rgba(12,7,7,.6)}body.dave iframe{background:transparent}
 .whoami{font-size:12.5px;color:var(--muted);margin-left:auto}.whoami+.aboutBtn{margin-left:0}\n.subnav{display:flex;flex-wrap:wrap;gap:4px;padding:6px max(16px,env(safe-area-inset-left,0px));background:var(--bg);border-bottom:1px solid var(--line)}.subnav[hidden]{display:none}\n.subnav button{font:500 12.5px/1 var(--f-b);border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;cursor:pointer}\n.subnav button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}.subnav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #pwd{z-index:70}.gate{z-index:60;align-items:center;justify-content:center}.gbox{max-width:460px;text-align:center;padding:24px}.gbox img{width:160px;height:160px;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .gbox h1{font-size:30px;margin:18px 0 10px}.gbox p{color:#E6D3BE;font-size:16px;line-height:1.5}.gate[data-kind=blocked] .gbox p{color:#FCA5A5}
@@ -132,7 +132,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 '''
 import base64
 b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
-LOGO, CODER = b64('robot-lab/assets/logo.jpg'), b64('robot-lab/assets/coder.jpg')
+LOGO, CODER, BG = b64('robot-lab/assets/logo.jpg'), b64('robot-lab/assets/coder.jpg'), b64('robot-lab/assets/bg.jpg')
 ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labelledby="abT" hidden><div class="ovb">'
   '<div class="pics"><img class="logo" src="' + LOGO + '" alt="LEGASCI Robo Warriors Robotics Team logo"><img class="logo" src="' + CODER + '" alt="Dave Justin Ll. De Asis"></div><div>'
   '<p class="ey">About the app</p><h1 id="abT">MR.D SIMULATOR LEGSCI</h1>'
@@ -159,8 +159,8 @@ GATE = PWD + ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" ar
 def hub(apps_js, title_tag=True):
     return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
-        '<style>' + HUB_CSS + '</style>\n'
-        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<style>' + HUB_CSS + '</style><style id="mrdTheme"></style>\n'
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><div class="themes" role="group" aria-label="Theme"><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button><button type="button" data-t="dave">Dave</button></div><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
         '<div class="subnav" id="subnav" role="tablist" aria-label="Tools in this simulator" hidden></div><main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
@@ -197,6 +197,24 @@ for (const g of GROUPS) {
 let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
 show(first);
 window.__lab = { show, frames };
+const DAVE_BG = "''' + BG + '''", DAVE_CSS = "html,body{background:linear-gradient(rgba(12,7,7,.72),rgba(12,7,7,.72)),url(" + DAVE_BG + ") center 30%/cover fixed!important}";
+let theme = "dark"; try { theme = localStorage.getItem("mrd-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch (e) { /* ignore */ }
+function themeDoc(d) {
+  if (!d || !d.documentElement) return;
+  d.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
+  let st = d.getElementById("mrdTheme"); if (!st) { st = d.createElement("style"); st.id = "mrdTheme"; (d.head || d.documentElement).append(st); }
+  st.textContent = theme === "dave" ? DAVE_CSS : "";
+}
+function applyTheme() {
+  themeDoc(document); document.body.classList.toggle("dave", theme === "dave");
+  document.getElementById("mrdTheme").textContent = theme === "dave" ? DAVE_CSS.replace("rgba(12,7,7,.72),rgba(12,7,7,.72)", "rgba(12,7,7,.35),rgba(12,7,7,.55)") : "";
+  for (const f of Object.values(frames)) { try { themeDoc(f.contentDocument); } catch (e) { /* ignore */ } }
+  document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === theme)));
+}
+document.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => { theme = b.dataset.t; try { localStorage.setItem("mrd-theme", theme); } catch (e) { /* ignore */ } applyTheme(); }));
+new MutationObserver(() => { for (const f of Object.values(frames)) if (!f.dataset.th) { f.dataset.th = "1"; f.addEventListener("load", () => themeDoc(f.contentDocument)); try { themeDoc(f.contentDocument); } catch (e) { /* ignore */ } } }).observe(main, { childList: true });
+for (const f of Object.values(frames)) { f.dataset.th = "1"; f.addEventListener("load", () => themeDoc(f.contentDocument)); }
+applyTheme();
 ''' + open(os.path.join(ROOT, 'robot-lab/src/access.js'), encoding='utf-8').read() + '''})();
 </script>
 ''')
