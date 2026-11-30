@@ -131,7 +131,7 @@ function restore() { let o = null, old = null; try { o = JSON.parse(localStorage
   else if (old) ["look", "nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (old[k] !== undefined && $(k)) $(k).value = String(old[k]); });
   S.bot = $("bot").value; botUI(false); if (o && o.nS) $("nS").value = String(o.nS);
   $("code").value = S.codes[S.bot] || exampleFor(); }''')
-rep('window.__viper = { S, runSketch, calibrate, transpile, loadTrack };', 'window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg };')
+rep('window.__viper = { S, runSketch, calibrate, transpile, loadTrack };', 'window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg, track: () => ({ MW, MH, gray, w: mat.width }) };')
 JS = open(os.path.join(ROOT, 'robot-lab/src/line_sim_extra.js'), encoding='utf-8').read()
 rep('/* ---------------- run, record, play back ---------------- */', JS + '\n/* ---------------- run, record, play back ---------------- */')
 open(os.path.join(ROOT, 'robot-lab/src/line_sim.src.html'), 'w', encoding='utf-8').write(s)
