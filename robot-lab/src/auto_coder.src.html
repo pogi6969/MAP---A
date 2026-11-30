@@ -118,7 +118,7 @@ const GRID = {
   spike: { names: ["mm/s", "KP", "KD"], v: [[100, 150, 200, 260, 320], [0.8, 1.6, 2.6], [3, 6, 12], [0]] },
   spikecam: { names: ["mm/s", "KP"], v: [[100, 150, 200, 260, 320], [0.6, 1.1, 1.8], [0], [0]] },
   mpro: { names: ["PWM", "KP", "KD"], v: [[110, 140, 170, 200, 230, 255], [3, 6, 10], [0, 3], [0]] },
-  mspike: { names: ["mm/s", "KP", "turn °/s"], v: [[150, 220, 300, 380, 460], [0.8, 1.5, 2.5], [0], [180, 300]] },
+  mspike: { names: ["mm/s", "KP", "", "turn °/s"], v: [[150, 220, 300, 380, 460], [0.8, 1.5, 2.5], [0], [180, 300]] },
 };
 const viperSketch = (p, t) => `#include <LINEAVIPER_X16.h>
 // Made by Auto Coder (MR.D SIMULATOR LEGSCI): ${t ? t.toFixed(2) + " s" : "-"} lap in the sim on your track.
@@ -172,7 +172,7 @@ function setLine() {
   const d = E.document, set = (id, v) => { const el = d.getElementById(id); if (el.type === "checkbox") el.checked = !!v; else el.value = String(v); el.dispatchEvent(new E.Event("change")); };
   const r = $("robot").value;
   set("bot", r === "spikecam" ? "spike" : r); if (r === "viper") set("look", "chassis");
-  set("nS", $("nS").value); set("cam", r === "spikecam"); set("brush", $("lw").value); set("matW", $("matW").value); set("vmax", $("vmax").value); set("tlim", 90);
+  set("nS", $("nS").value); set("cam", r === "spikecam"); set("brush", $("lw").value); set("matW", $("matW").value); set("vmax", $("vmax").value); set("tlim", 300);
   st.base = V.exampleFor();
 }
 function setMaze() {
@@ -253,12 +253,12 @@ function choose(q) {
     const goal = document.querySelector('input[name="goal"]:checked').value;
     q = goal === "safe" ? (st.results.filter((o) => o.margin >= 0.6)[0] || st.results.slice().sort((a, b) => b.margin - a.margin)[0]) : st.results[0];
   }
-  const G = GRID[$("robot").value], txt = (o) => G.names.map((n, i) => n + " " + o.p[i]).join(" · ");
+  const G = GRID[$("robot").value], txt = (o) => G.names.map((n, i) => n ? n + " " + o.p[i] : "").filter(Boolean).join(" · ");
   st.pick = q; st.frames = q.frames;
   st.code = isMaze() ? q.code : lineCode(q.p, q.t);
   $("code").textContent = st.code; ["copyBtn", "dlBtn", "playBtn"].forEach((id) => { $(id).disabled = false; });
   $("rows").innerHTML = st.results.map((o, i) => '<tr data-i="' + i + '"' + (o === q ? ' class="sel"' : "") + "><td>" + (i + 1) + "</td><td>" + o.t.toFixed(2) + '</td><td style="text-align:left">' + txt(o) + "</td><td>" + Math.round(o.margin * 100) + "%</td></tr>").join("");
-  $("stats").innerHTML = [[isMaze() ? "To the goal" : "Lap", q.t.toFixed(2) + " s"], ...G.names.map((n, i) => [n, q.p[i]]), ["Margin", Math.round(q.margin * 100) + "%"]]
+  $("stats").innerHTML = [[isMaze() ? "To the goal" : "Lap", q.t.toFixed(2) + " s"], ...G.names.map((n, i) => [n, q.p[i]]).filter((x) => x[0]), ["Margin", Math.round(q.margin * 100) + "%"]]
     .map(([a, b]) => '<div class="chip"><b>' + b + "</b><span>" + a + "</span></div>").join("");
   drawView(st.frames.length - 1);
 }

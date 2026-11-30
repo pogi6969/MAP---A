@@ -107,6 +107,19 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .go{font:600 16px var(--f-b);background:#B71C25;color:#fff;border:0;border-radius:8px;padding:14px 24px;cursor:pointer}
 .go:focus-visible,.aboutBtn:focus-visible{outline:2px solid #E9B44C;outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width 2.4s linear}}
+.who{font-size:12.5px;color:var(--muted);margin-left:auto}.who+.aboutBtn{margin-left:0}
+.gate{z-index:60;align-items:center;justify-content:center}.gbox{max-width:460px;text-align:center;padding:24px}.gbox img{width:160px;height:160px;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.gbox h1{font-size:30px;margin:18px 0 10px}.gbox p{color:#E6D3BE;font-size:16px;line-height:1.5}.gate[data-kind=blocked] .gbox p{color:#FCA5A5}
+.adm{z-index:55;align-items:center}.abox{width:min(760px,100%);overflow:auto;padding:24px max(16px,3vw);display:flex;flex-direction:column;gap:14px}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:12px}.ahead h2{font:700 26px var(--f-h);margin:0}
+.modes{border:1px solid #3a2a24;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:8px}.modes legend{color:#E9C7A0;font-size:13px;padding:0 6px}.modes input{accent-color:#E9B44C;margin-right:8px}
+.people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.people li{display:flex;align-items:center;gap:12px;background:#1d1413;border:1px solid #3a2a24;border-radius:10px;padding:10px 12px;flex-wrap:wrap}
+.people .pi{flex:1;min-width:160px}.people b{display:block;color:#FBEBD6}.people small{color:#C9B39C}
+.dot{width:10px;height:10px;border-radius:50%;background:#5b4a44;flex:none}.dot.on{background:#4ADE80;box-shadow:0 0 8px #4ADE80}
+.pill{font:600 11px ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;padding:5px 8px;border-radius:5px;background:#3a2a24;color:#F6E9D8}
+.pill.allowed,.pill.open{background:#14532d;color:#bbf7d0}.pill.blocked{background:#7f1d1d;color:#fecaca}.pill.waiting{background:#78350f;color:#fde68a}.pill.admin{background:#E9B44C;color:#2A1708}
+.acts{display:flex;gap:6px}.acts button{font:600 13px var(--f-b);border:1px solid #3a2a24;background:#120b0b;color:#F6E9D8;border-radius:7px;padding:7px 11px;cursor:pointer}.acts button:disabled{opacity:.4;cursor:default}
+.note{color:#C9B39C;font-size:13px;margin:0}
 '''
 import base64
 b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
@@ -124,15 +137,22 @@ ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labell
   '<li><b>Coders</b>: SPIKE maze, HuskyLens maze and SPIKE line programs, plus the Viper Wi-Fi control panel.</li></ul></div>'
   '<div><p class="ey">Team</p><p>LEGASCI Robo Warriors Robotics Team</p></div><div><p class="ey">School</p><p>Legazpi City Science High School, Legazpi City, Albay</p></div>'
   '</div></div></div><div class="ovf"><div class="bar"><i></i></div><button type="button" class="go" id="go">Continue</button></div></div>\n')
+GATE = ('<div class="ov gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT" hidden><div class="gbox"><img src="' + LOGO + '" alt="">'
+  '<h1 id="gateT">MR.D SIMULATOR LEGSCI</h1><p id="gateMsg"></p></div></div>'
+  '<div class="ov adm" id="admin" role="dialog" aria-modal="true" aria-labelledby="admT" hidden><div class="abox"><div class="ahead"><h2 id="admT">Admin: access</h2><button type="button" class="go" id="adminClose">Close</button></div>'
+  '<fieldset class="modes"><legend>Who can open the app</legend><label><input type="radio" name="amode" id="modeOpen"> Everyone the link is shared with</label>'
+  '<label><input type="radio" name="amode" id="modeApprove"> Only people I approve</label></fieldset>'
+  '<p class="ey" id="liveCount"></p><ul class="people" id="people"></ul>'
+  '<p class="note">Live list from the open app. Block takes effect at once on their screen. To remove someone completely, also take them off in the Share menu.</p></div></div>\n')
 def hub(apps_js, title_tag=True):
     return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
         '<style>' + HUB_CSS + '</style>\n'
-        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
-        '<main id="main"></main>\n' + ABOUT + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="who" id="who"></span><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
-document.getElementById("go").addEventListener("click", () => about(false));
+document.getElementById("go").addEventListener("click", () => { about(false); if (window.__afterAbout) window.__afterAbout(); });
 document.getElementById("aboutBtn").addEventListener("click", () => about(true));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ov.hidden) about(false); });
 about(true);
@@ -149,6 +169,7 @@ function show(id) {
     }
     if (frames[a.id]) frames[a.id].hidden = !on;
   }
+  if (window.__onTab) window.__onTab(id);
   try { localStorage.setItem("mrd-simulator-legsci:tab", id); } catch (e) { /* ignore */ }
   if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
 }
@@ -159,7 +180,7 @@ for (const a of APPS) {
 let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
 show(first);
 window.__lab = { show, frames };
-})();
+''' + open(os.path.join(ROOT, 'robot-lab/src/access.js'), encoding='utf-8').read() + '''})();
 </script>
 ''')
 j = lambda o: json.dumps(o).replace('</', '<\\/')

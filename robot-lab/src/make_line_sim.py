@@ -68,7 +68,7 @@ rep('const vals = fr ? fr.s : new Array(c.n).fill(0);', 'const vals = live;')
 rep('''  if ($("look").value === "chassis") {''', '''  if (c.bot === "viper" && $("look").value === "chassis") {''')
 rep('''    cx.fillStyle = "rgba(20,26,33,.82)"; cx.fillRect(-45, -half + 8, c.ahead + 20, c.base - 16);''',
     '''    cx.fillStyle = c.bot === "pro" ? "rgba(196,30,22,.88)" : c.bot === "spike" ? "rgba(236,176,0,.92)" : "rgba(20,26,33,.82)"; cx.fillRect(-45, -half + 8, c.ahead + 20, c.base - 16);
-    if (c.cam) { cx.fillStyle = "rgba(58,174,234,.18)"; cx.beginPath(); cx.moveTo(c.ahead + 40, -60); cx.lineTo(c.ahead + 220, -150); cx.lineTo(c.ahead + 220, 150); cx.lineTo(c.ahead + 40, 60); cx.closePath(); cx.fill();
+    if (c.cam) { cx.fillStyle = "rgba(58,174,234,.18)"; cx.beginPath(); cx.moveTo(c.ahead + 25, -45); cx.lineTo(c.ahead + 135, -100); cx.lineTo(c.ahead + 135, 100); cx.lineTo(c.ahead + 25, 45); cx.closePath(); cx.fill();
       cx.fillStyle = "#111"; cx.fillRect(c.ahead - 22, -20, 18, 40); cx.fillStyle = "#3AAEEA"; cx.beginPath(); cx.arc(c.ahead - 13, 0, 6, 0, 7); cx.fill(); }''')
 rep('''    cx.fillStyle = v > 0.5 ? "#FFD23F" : "#eef1f4"; cx.beginPath(); cx.arc(c.ahead, off, 2.4, 0, 7); cx.fill(); }   // sensor 0 = left''',
     '''    cx.fillStyle = v > 0.5 ? "#FFD23F" : "#eef1f4"; cx.beginPath(); cx.arc(c.ahead, off, 2.4, 0, 7); cx.fill(); }   // sensor 0 = left

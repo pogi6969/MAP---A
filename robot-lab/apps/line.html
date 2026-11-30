@@ -529,12 +529,17 @@ const BOT_API = {
     }
     function camArrow() {                        // HuskyLens line tracking: the line seen in a 320 x 240 picture ahead of the robot
       const f = [Math.cos(R.th), Math.sin(R.th)], rt = [-Math.sin(R.th), Math.cos(R.th)], cxm = R.x + f[0] * c.ahead, cym = R.y + f[1] * c.ahead, pts = [];
-      const lineDark = !(S.bgDark > 0.5);
-      for (let v = 5; v < 240; v += 10) for (let u = 5; u < 320; u += 10) {
-        const k = 1 - v / 240, d = 40 + k * 180, hw = 60 + k * 90, lat = (u / 320 - 0.5) * 2 * hw;
+      const lineDark = !(S.bgDark > 0.5), G = new Uint8Array(32 * 24);
+      for (let j = 0; j < 24; j++) for (let i = 0; i < 32; i++) {
+        const v = j * 10 + 5, u = i * 10 + 5, k = 1 - v / 240, d = 25 + k * 110, hw = 45 + k * 55, lat = (u / 320 - 0.5) * 2 * hw;
         const dk = darkAt(cxm + f[0] * d + rt[0] * lat, cym + f[1] * d + rt[1] * lat);
-        if ((dk > 0.5) === lineDark) pts.push([u, v]);
+        if ((dk > 0.5) === lineDark) G[j * 32 + i] = 1;
       }
+      let seed = -1, bd = 1e9;                      // like the real camera: follow the line nearest the robot (bottom middle)
+      for (let j = 23; j >= 0 && seed < 0; j--) for (let i = 0; i < 32; i++) if (G[j * 32 + i] && Math.abs(i - 15.5) < bd) { bd = Math.abs(i - 15.5); seed = j * 32 + i; }
+      if (seed >= 0) { const q = [seed]; G[seed] = 2;
+        while (q.length) { const k = q.pop(), i = k % 32, j = (k - i) / 32; pts.push([i * 10 + 5, j * 10 + 5]);
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < 32 && jj < 24 && G[jj * 32 + ii] === 1) { G[jj * 32 + ii] = 2; q.push(jj * 32 + ii); } } } }
       if (pts.length < 5) return null;
       let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length;
       let sxx = 0, syy = 0, sxy = 0; for (const [u, v] of pts) { sxx += (u - mx) ** 2; syy += (v - my) ** 2; sxy += (u - mx) * (v - my); }
@@ -730,6 +735,7 @@ print("HuskyLens", "OK" if cam.ok else "not answering")
 cam.line_mode()                         # Line Tracking: learn the line on the camera first
 SPEED = 140                             # mm/s
 KP = 1.1                                # deg/s per pixel the line is off the picture centre
+last = 0
 
 while True:
     arrows = cam.arrows()
@@ -737,8 +743,9 @@ while True:
         a = arrows[0]                   # (id, x_tail, y_tail, x_head, y_head)
         error = (a[1] + a[3]) / 2 - 160
         robot.drive(SPEED, KP * error)
-    else:
-        robot.drive(60, 0)
+        last = error
+    else:                               # line lost: spin back the way it went
+        robot.drive(40, 160 if last > 0 else -160)
 `;
   if (c.n === 1) return head + `
 sensor = ColorSensor(Port.${ports[0] || "C"})
@@ -909,7 +916,7 @@ function robot(p, c, k, vals) {
   } else {
     const half = c.base / 2;
     cx.fillStyle = c.bot === "pro" ? "rgba(196,30,22,.88)" : c.bot === "spike" ? "rgba(236,176,0,.92)" : "rgba(20,26,33,.82)"; cx.fillRect(-45, -half + 8, c.ahead + 20, c.base - 16);
-    if (c.cam) { cx.fillStyle = "rgba(58,174,234,.18)"; cx.beginPath(); cx.moveTo(c.ahead + 40, -60); cx.lineTo(c.ahead + 220, -150); cx.lineTo(c.ahead + 220, 150); cx.lineTo(c.ahead + 40, 60); cx.closePath(); cx.fill();
+    if (c.cam) { cx.fillStyle = "rgba(58,174,234,.18)"; cx.beginPath(); cx.moveTo(c.ahead + 25, -45); cx.lineTo(c.ahead + 135, -100); cx.lineTo(c.ahead + 135, 100); cx.lineTo(c.ahead + 25, 45); cx.closePath(); cx.fill();
       cx.fillStyle = "#111"; cx.fillRect(c.ahead - 22, -20, 18, 40); cx.fillStyle = "#3AAEEA"; cx.beginPath(); cx.arc(c.ahead - 13, 0, 6, 0, 7); cx.fill(); }
     cx.fillStyle = "#222"; cx.fillRect(-18, -half - 6, 36, 12); cx.fillRect(-18, half - 6, 36, 12);
   }
