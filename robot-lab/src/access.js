@@ -17,7 +17,6 @@ function decide() {
 }
 async function startAccess() {
   if (!(window.claude && typeof window.claude.use === "function")) {     // downloaded copy: locked unless the admin password is entered
-    $g("adminBtn").hidden = false;
     if (unlocked) { $g("who").textContent = "Admin (website)"; return; }
     A.offline = true; A.user = null; $g("gateAdmin").hidden = false;
     gate("This copy is locked. MR.D SIMULATOR LEGSCI opens at its online link.", "blocked"); return;
@@ -38,7 +37,6 @@ async function startAccess() {
     try { const ref = db.doc("visits/" + A.me), g = await ref.get(), now = Date.now(), d = g.exists ? g.data() : {};
       await ref.set({ first: d.first || now, last: now, opens: (d.opens || 0) + 1 }); } catch (e) { /* view-only: shown live through presence only */ }
   }
-  $g("adminBtn").hidden = false;
   if (A.admin) {
     db.collection("grants").onSnapshot((s) => { A.grants = {}; s.docs.forEach((d) => { A.grants[d.id] = d.data(); }); renderAdmin(); }, () => {});
     db.collection("visits").onSnapshot((s) => { A.visits = {}; s.docs.forEach((d) => { A.visits[d.id] = d.data(); }); renderAdmin(); }, () => {});
@@ -90,4 +88,6 @@ $g("people").addEventListener("click", async (e) => { const b = e.target.closest
 ["modeOpen", "modeApprove"].forEach((id) => $g(id).addEventListener("change", async () => { if (!A.db) return;
   try { await A.db.doc("settings/access").set({ mode: $g("modeApprove").checked ? "approve" : "open", at: Date.now() }); } catch (err) { alert("Could not save: " + (err && err.code || err)); } }));
 setInterval(() => { if (!$g("admin").hidden) renderAdmin(); }, 30000);
-startAccess();
+startAccess().catch(() => {});
+if (window.__wantAdmin) setTimeout(() => $g("adminBtn").click(), 400);   // link ending in #admin opens the admin login
+window.addEventListener("hashchange", () => { if (/admin/i.test(location.hash)) $g("adminBtn").click(); });

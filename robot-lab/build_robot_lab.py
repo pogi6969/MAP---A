@@ -165,7 +165,7 @@ def hub(apps_js, title_tag=True):
     return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
         '<style>' + HUB_CSS + '</style><style id="mrdTheme"></style>\n'
-        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><div class="themes" role="group" aria-label="Theme"><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button><button type="button" data-t="dave">Dave</button></div><button type="button" class="aboutBtn" id="adminBtn" hidden>Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><span class="whoami" id="who"></span><div class="themes" role="group" aria-label="Theme"><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button><button type="button" data-t="dave">Dave</button></div><button type="button" class="aboutBtn" id="adminBtn">Admin</button><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
         '<div class="subnav" id="subnav" role="tablist" aria-label="Tools in this simulator" hidden></div><main id="main"></main>\n' + ABOUT + GATE + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
@@ -199,6 +199,7 @@ for (const g of GROUPS) {
   const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.g = g; b.textContent = g;
   b.addEventListener("click", () => show(lastIn[g] || APPS.find((a) => a.group === g).id)); tabs.append(b);
 }
+window.__wantAdmin = /admin/i.test(location.hash);
 let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
 show(first);
 window.__lab = { show, frames };
