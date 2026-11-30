@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Builds MR.D SIMULATOR LEGSCI.
+  robot-lab/apps/*.html          one page per tool
+  robot-lab/robot_lab.html       every tool in one offline file (open it in Chrome / Edge)
+  --artifact DIR                 also writes DIR/index.html (body format) for publishing
+"""
+import json, os, re, subprocess, sys
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+rd = lambda p: open(os.path.join(ROOT, p), encoding='utf-8').read()
+def wr(p, t):
+    p = os.path.join(ROOT, p); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'w', encoding='utf-8').write(t)
+def cut(s, a, b):
+    i = s.index(a); return s[i:s.index(b, i)]
+
+subprocess.run([sys.executable, os.path.join(ROOT, 'robot-lab/src/make_line_sim.py')], check=True, stdout=subprocess.DEVNULL)
+husky = rd('pybricks-maze/tools/husky_coder.src.html')
+spike_tpl = rd('robot-lab/src/maze_runner_spike_template.py')
+cam_cls = cut(spike_tpl, 'class HuskyLens:', 'class NoCamera:').rstrip() + '''
+
+    def line_mode(self):
+        return self.cmd(0x2D, bytes([3, 0])) == 0x2E              # 3 = Line Tracking
+
+    def arrows(self):
+        """[(id, x_tail, y_tail, x_head, y_head)] in pixels, None = no answer"""
+        self._send(0x22)
+        r = self._frame()
+        if not r or r[0] != 0x29 or len(r[1]) < 2:
+            return None
+        out = []
+        for _ in range(r[1][0] | (r[1][1] << 8)):
+            f = self._frame()
+            if not f or len(f[1]) < 10:
+                break
+            v = [f[1][i] | (f[1][i + 1] << 8) for i in range(0, 10, 2)]
+            out.append((v[4], v[0], v[1], v[2], v[3]))
+        return out
+'''
+maze = (rd('robot-lab/src/maze_runner.src.html')
+        .replace('/*@@CSS@@*/', cut(husky, '<style>', '</style>')[7:])
+        .replace('/*@@MODEL@@*/', cut(husky, 'function grid(C, R) {', 'function pathInfo(p) {'))
+        .replace('/*@@DETECT@@*/', cut(husky, 'function otsu(g) {', 'function setImage(src) {'))
+        .replace('/*@@ZIP@@*/', cut(husky, 'function crc32(bytes) {', 'window.__huskyMaze'))
+        .replace('@@PRO@@', rd('robot-lab/src/maze_runner_template.ino'))
+        .replace('@@SPIKE@@', spike_tpl))
+line = rd('robot-lab/src/line_sim.src.html').replace('@@HUSKYCLASS@@', cam_cls)
+assert '</script' not in spike_tpl and '@@' not in maze and '@@' not in line
+
+SHIM = '<script>try{if(!window.claude&&window.parent!==window&&window.parent.claude)window.claude=window.parent.claude}catch(e){}</script>'
+def page(body):
+    if body.lstrip().lower().startswith('<!doctype'):
+        return body.replace('<head>', '<head>' + SHIM, 1)
+    return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            + SHIM + '</head><body>\n' + body + '\n</body></html>\n')
+APPS = [
+    ('line', 'Line Sim', 'LineaViper · MOTION 2350 Pro · SPIKE', line),
+    ('maze', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),
+    ('husky', 'Husky Maze Coder', 'SPIKE + HuskyLens', rd('pybricks-maze/husky_maze_coder.html')),
+    ('spikemaze', 'SPIKE Maze Coder', 'SPIKE Prime', rd('pybricks-maze/maze_coder.html')),
+    ('spikeline', 'SPIKE Line Coder', 'SPIKE Prime (beta)', rd('pybricks-line/line_coder.html')),
+    ('viper', 'Viper Control', 'LineaViper Wi-Fi panel', rd('linea-viper-web/index.html')),
+]
+for key, name, sub, body in APPS:
+    wr('robot-lab/apps/%s.html' % key, page(body))
+
+HUB_CSS = '''
+:root{--bg:#EEF1F4;--panel:#fff;--ink:#141A21;--muted:#59636F;--line:#D3D9E0;--accent:#D4261C;--accent-ink:#fff;
+--f-h:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-b:"Inter","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1216;--panel:#161C22;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0E1216;--panel:#161C22;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 var(--f-b);display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(16px,env(safe-area-inset-left,0px));background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font:700 18px/1 var(--f-h);letter-spacing:.02em;white-space:nowrap}.brand span{color:var(--accent)}
+nav{display:flex;gap:4px;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+nav button{font:600 13px/1.15 var(--f-b);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 11px;border-radius:9px;cursor:pointer;white-space:nowrap;text-align:left}
+nav button small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
+nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+nav button[aria-selected="true"] small{color:var(--accent-ink);opacity:.85}
+nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{flex:1;position:relative;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+
+.brand{display:flex;align-items:center;gap:10px}.brand img{width:52px;height:52px;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.aboutBtn{margin-left:auto;font:600 13px var(--f-b);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 12px;border-radius:9px;cursor:pointer}
+.ov{position:fixed;inset:0;z-index:50;background:#140c0c;color:#F6E9D8;display:flex;flex-direction:column;font-family:var(--f-b)}
+.ov[hidden]{display:none}
+.ovb{flex:1;overflow:auto;padding:28px max(16px,4vw);display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:36px;max-width:1200px;margin:0 auto;width:100%}
+@media (max-width:760px){.ovb{grid-template-columns:minmax(0,1fr);gap:18px}.ovb .logo{max-width:220px}}
+.ovb .logo{width:100%;aspect-ratio:1;border-radius:28px;object-fit:cover;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+.ey{font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:#E9C7A0;margin:0 0 10px}
+.ov h1{font:700 clamp(30px,4.6vw,46px)/1.05 var(--f-h);margin:0;color:#FBEBD6;letter-spacing:-.01em}
+.ov .lede{color:#D9C3AB;margin:14px 0 0;max-width:62ch;font-size:16px;line-height:1.55}
+.ov hr{border:0;border-top:2px solid #F6E9D8;margin:18px 0 16px}
+.who{display:flex;gap:16px;align-items:center;background:#33221a;border-left:4px solid #E9B44C;border-radius:6px;padding:14px 16px}
+.who img{width:96px;height:96px;border-radius:14px;object-fit:cover;flex:none}
+.who b{display:block;font:800 26px/1.15 var(--f-h);color:#FBEBD6}
+.tag{display:inline-block;margin-top:8px;background:#E9B44C;color:#2A1708;font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;padding:7px 9px;border-radius:5px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin-top:6px}
+@media (max-width:520px){.facts{grid-template-columns:minmax(0,1fr)}}
+.facts div{border-bottom:1px solid #3a2a24;padding:14px 0}.facts .wide{grid-column:1/-1}
+.facts p{margin:0;font-weight:600;color:#FBEBD6;line-height:1.45}.facts ul{margin:0;padding-left:18px;color:#E6D3BE;line-height:1.55}
+.ovf{display:flex;align-items:center;gap:24px;padding:16px max(16px,4vw);border-top:1px solid #3a2a24}
+.bar{flex:1;height:4px;background:#3a2a24;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#E9B44C}
+.go{font:600 16px var(--f-b);background:#B71C25;color:#fff;border:0;border-radius:8px;padding:14px 24px;cursor:pointer}
+.go:focus-visible,.aboutBtn:focus-visible{outline:2px solid #E9B44C;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width 2.4s linear}}
+'''
+import base64
+b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
+LOGO, CODER = b64('robot-lab/assets/logo.jpg'), b64('robot-lab/assets/coder.jpg')
+ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labelledby="abT" hidden><div class="ovb">'
+  '<div><img class="logo" src="' + LOGO + '" alt="LEGASCI Robo Warriors Robotics Team logo"></div><div>'
+  '<p class="ey">About the app</p><h1 id="abT">MR.D SIMULATOR LEGSCI</h1>'
+  '<p class="lede">A robot coding simulator for students: write the same code you upload to the real robot, test it on virtual line tracks and mazes, and fix it before you touch the hardware. Upload a photo of your mat or maze and it is straightened, cropped and sized to fit your robot.</p><hr>'
+  '<p class="ey">Coder and builder</p><div class="who"><img src="' + CODER + '" alt="Dave Justin Ll. De Asis"><div><b>Dave Justin Ll. De Asis</b>'
+  '<span class="tag">Coder and builder of the simulation</span></div></div>'
+  '<div class="facts"><div class="wide"><p class="ey">What it does</p><ul>'
+  '<li><b>Line Sim</b>: LineaViper (4/8/16 sensors), MOTION 2350 Pro (Arduino, 1 to 8 IR sensors) and SPIKE Prime (Pybricks, 1 to 4 colour sensors or a HuskyLens).</li>'
+  '<li><b>Maze Runner</b>: maze from a photo, drag and turn the robot, live ultrasonic readings, auto-calibration, flood-fill simulation, Arduino or Pybricks code.</li>'
+  '<li><b>Coders</b>: SPIKE maze, HuskyLens maze and SPIKE line programs, plus the Viper Wi-Fi control panel.</li></ul></div>'
+  '<div><p class="ey">Team</p><p>LEGASCI Robo Warriors Robotics Team</p></div><div><p class="ey">School</p><p>Legazpi City Science High School, Legazpi City, Albay</p></div>'
+  '</div></div></div><div class="ovf"><div class="bar"><i></i></div><button type="button" class="go" id="go">Continue</button></div></div>\n')
+def hub(apps_js, title_tag=True):
+    return ((('<title>MR.D SIMULATOR LEGSCI</title>\n') if title_tag else '') +
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">\n'
+        '<style>' + HUB_CSS + '</style>\n'
+        '<header class="top"><div class="brand"><img src="' + LOGO + '" alt="LEGASCI Robo Warriors logo"><div>MR.D <span>SIMULATOR</span> LEGSCI</div></div><nav role="tablist" id="tabs" aria-label="Tools"></nav><button type="button" class="aboutBtn" id="aboutBtn">About</button></header>\n'
+        '<main id="main"></main>\n' + ABOUT + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
+const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
+function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
+document.getElementById("go").addEventListener("click", () => { about(false); try { localStorage.setItem("mrd-simulator-legsci:seen", "1"); } catch (e) { /* ignore */ } });
+document.getElementById("aboutBtn").addEventListener("click", () => about(true));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ov.hidden) about(false); });
+let seen = null; try { seen = localStorage.getItem("mrd-simulator-legsci:seen"); } catch (e) { /* ignore */ }
+about(!seen);
+const tabs = document.getElementById("tabs"), main = document.getElementById("main"), frames = {};
+function show(id) {
+  if (!APPS.some((a) => a.id === id)) id = APPS[0].id;
+  for (const a of APPS) {
+    const on = a.id === id;
+    tabs.querySelector('[data-id="' + a.id + '"]').setAttribute("aria-selected", String(on));
+    if (on && !frames[a.id]) {
+      const f = document.createElement("iframe"); f.title = a.name; f.setAttribute("allow", "clipboard-write");
+      if (a.html) f.srcdoc = a.html; else f.src = a.src;
+      main.append(f); frames[a.id] = f;
+    }
+    if (frames[a.id]) frames[a.id].hidden = !on;
+  }
+  try { localStorage.setItem("mrd-simulator-legsci:tab", id); } catch (e) { /* ignore */ }
+  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+}
+for (const a of APPS) {
+  const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.id = a.id;
+  b.innerHTML = a.name + "<small>" + a.sub + "</small>"; b.addEventListener("click", () => show(a.id)); tabs.append(b);
+}
+let first = location.hash.slice(1); try { first = first || localStorage.getItem("mrd-simulator-legsci:tab") || ""; } catch (e) { /* ignore */ }
+show(first);
+window.__lab = { show, frames };
+})();
+</script>
+''')
+j = lambda o: json.dumps(o).replace('</', '<\\/')
+inline = j([{'id': k, 'name': n, 'sub': s, 'html': page(b)} for k, n, s, b in APPS])
+wr('robot-lab/robot_lab.html', '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
+   + hub(inline).replace('</style>\n', '</style>\n</head><body>\n', 1) + '</body></html>\n')
+if '--artifact' in sys.argv:
+    out = sys.argv[sys.argv.index('--artifact') + 1]; os.makedirs(out, exist_ok=True)
+    open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(hub(inline))
+print('built', ', '.join('%s %d KB' % (k, len(page(b)) // 1024) for k, n, s, b in APPS), '| robot_lab.html %d KB' % (len(inline) // 1024))

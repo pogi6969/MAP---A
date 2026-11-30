@@ -1,0 +1,788 @@
+<title>Maze Runner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/*@@CSS@@*/
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctrl input[type=range]{flex:1;min-width:120px}
+.ctrl select{width:auto}
+.status{font:600 13px var(--f-body);padding:8px 12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.status.ok{color:var(--accent);border-color:var(--accent)}
+.status.bad{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.chip.on{border-color:var(--accent)}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Arduino · Cytron MOTION 2350 Pro · SPIKE Prime</p>
+    <h1>Maze Runner</h1>
+    <p class="lede">Upload a picture of your maze. It is straightened, cropped and turned into a maze at real size. Drag the robot anywhere, turn it with the yellow dot, watch its sensors, auto-calibrate, run the simulation, then copy the program for your robot.</p>
+  </header>
+  <div class="grid">
+    <section class="card" aria-label="Maze">
+      <div class="row">
+        <label class="btn primary" for="file">Upload maze picture</label>
+        <input id="file" class="vh" type="file" accept="image/*">
+        <button type="button" class="btn" id="sampleBtn">Sample maze</button>
+        <button type="button" class="btn" id="blankBtn">Blank grid</button>
+        <button type="button" class="btn" id="rotBtn">Rotate 90°</button>
+      </div>
+      <div class="modebar">
+        <h2>Tap to edit · drag the robot</h2>
+        <div class="seg" role="group" aria-label="What a tap changes">
+          <button type="button" data-mode="wall" aria-pressed="true">Walls</button>
+          <button type="button" data-mode="goal" aria-pressed="false">Goal</button>
+        </div>
+      </div>
+      <div class="board" id="drop">
+        <canvas id="board" tabindex="0" aria-label="Maze with the robot"></canvas>
+        <div class="dropzone" id="dropzone" hidden>Drop the maze picture</div>
+      </div>
+      <p class="hint">Tap between two cells to add or remove a wall. Drag the robot to move it, drag the yellow dot to turn it. Where it stands is where it starts.</p>
+      <div class="stats" id="read" aria-live="polite"></div>
+      <div class="ctrl">
+        <button type="button" class="btn primary" id="runBtn">Run simulation</button>
+        <button type="button" class="btn" id="stopBtn">Stop</button>
+        <button type="button" class="btn" id="resetBtn">Reset</button>
+        <select id="pspd" aria-label="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline">
+        <span class="status" id="status">Ready</span>
+      </div>
+      <label class="check"><input id="snap" type="checkbox" checked> Snap the robot to the cell centre</label>
+      <label class="check"><input id="autofit" type="checkbox" checked> Auto-size the maze so the robot fits and can turn</label>
+      <details>
+        <summary>Picture detection</summary>
+        <div class="group">
+          <div class="fields three">
+            <label class="f" for="cols">Columns<input id="cols" type="number" min="2" max="16" value="6"></label>
+            <label class="f" for="rows">Rows<input id="rows" type="number" min="2" max="16" value="6"></label>
+            <label class="f" for="thr"><span>Darkness <output id="thrOut">auto</output></span><input id="thr" type="range" min="10" max="245" value="128"></label>
+          </div>
+          <label class="check"><input id="lightWalls" type="checkbox"> Walls are lighter than the floor</label>
+          <label class="check"><input id="deskew" type="checkbox" checked> Auto-straighten and crop the picture</label>
+          <div class="row"><button type="button" class="btn" id="autoBtn">Detect again (auto)</button></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" aria-label="Robot settings">
+      <div class="group">
+        <h2>Robot</h2>
+        <div class="seg" role="group" aria-label="Robot">
+          <button type="button" data-bot="pro" aria-pressed="true">MOTION 2350 Pro</button>
+          <button type="button" data-bot="spike" aria-pressed="false">SPIKE Prime</button>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Sensors</h3>
+        <label class="check"><input type="checkbox" checked disabled> Front ultrasonic</label>
+        <label class="check"><input id="hasL" type="checkbox" checked> Left ultrasonic</label>
+        <label class="check"><input id="hasR" type="checkbox" checked> Right ultrasonic</label>
+        <label class="check" data-only="spike"><input id="hasCam" type="checkbox"> HuskyLens camera (colour ID 1 = goal card, ID 2 = obstacle)</label>
+        <p class="hint">No side sensor? The robot turns and looks with the front sensor. Slower, still works.</p>
+      </div>
+      <div class="group">
+        <h2>How it runs</h2>
+        <div class="radios" role="radiogroup" aria-label="Run mode">
+          <label class="radio"><input type="radio" name="mode" value="0" checked><span><b>Drive the picture path</b>Shortest path from your maze, checks the walls, searches if something blocks it.</span></label>
+          <label class="radio"><input type="radio" name="mode" value="1"><span><b>Search first</b>Maps the maze with flood fill, drives back to the start, then does a speed run.</span></label>
+        </div>
+      </div>
+      <div class="group"><h3>Maze and robot <span class="u">mm</span></h3><div class="fields three" id="g_m"></div></div>
+      <div class="group"><h3>Speed</h3><div class="fields three" id="g_s"></div></div>
+      <div class="group">
+        <div class="row" style="justify-content:space-between"><h3>Calibration</h3><button type="button" class="btn" id="calBtn">Auto-calibrate</button></div>
+        <div class="fields three" id="g_c"></div>
+        <p class="hint" id="calHint"></p>
+      </div>
+      <details>
+        <summary id="pinTitle">Pins</summary>
+        <div class="group">
+          <div class="fields three" id="g_p"></div>
+          <label class="f" for="hpow" data-only="spike">HuskyLens power<select id="hpow"><option value="2">Hub cable pin 2 (LM2596 board)</option><option value="1">Hub cable pin 1</option><option value="0">Own battery</option></select></label>
+          <p class="hint" data-only="pro">Check the pin labels on your board. HC-SR04 ECHO gives 5 V: use a 3.3 V sensor (RCWL-1601 / HC-SR04P) or a voltage divider.</p>
+        </div>
+      </details>
+      <ul class="warns" id="warns" aria-live="polite"></ul>
+    </section>
+  </div>
+
+  <section class="card" aria-label="Program">
+    <div class="code-head">
+      <div><h2 id="codeTitle">Arduino sketch</h2><p id="codeInfo"></p></div>
+      <div class="row">
+        <button type="button" class="btn primary" id="copyBtn">Copy code</button>
+        <button type="button" class="btn" id="dlBtn">Download</button>
+      </div>
+    </div>
+    <pre class="code" id="code" tabindex="0" aria-label="Generated program"></pre>
+    <div class="how"><h2>Run it</h2><ol id="how"></ol></div>
+  </section>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<script type="text/plain" id="tplPro">@@PRO@@</script>
+<script type="text/plain" id="tplSpike">@@SPIKE@@</script>
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], LET = "NESW", DEAD = 20;
+const SAMPLE = [[0,0,0],[1,0,0],[2,0,0],[3,0,0],[3,1,0],[1,2,1],[1,3,1],[1,4,0],[2,4,0],[3,4,1],
+  [2,2,3],[2,3,3],[2,3,0],[3,3,0],[3,3,1],[3,2,2],[4,4,2],[5,1,2]];
+const KEY = "robot-lab-maze-runner:v1";
+const S = { C: 6, R: 6, V: [], Hz: [], start: { r: 5, c: 0, h: 0 }, goals: new Set(), img: null, box: null, thr: 128, thrAuto: true,
+  mode: "wall", bot: "pro", pose: null, frames: [], maps: [], idx: 0, playing: false, raf: 0, result: null, geo: null, code: "",
+  drag: null, manualCal: false };
+let toastTimer = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); }
+
+/*@@MODEL@@*/
+/*@@DETECT@@*/
+/*@@ZIP@@*/
+
+/* ---------- settings ---------- */
+const F = [   // id, label, default, robot ("" = both), group
+  ["cell", "Cell size", 250, "", "m"], ["wallT", "Wall thickness", 12, "", "m"], ["rw", "Robot width", 120, "", "m"],
+  ["rl", "Robot length", 150, "", "m"], ["axf", "Axle to robot front", 95, "", "m"], ["base", "Wheel to wheel", 110, "", "m"],
+  ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"],
+  ["vmax", "Top speed at PWM 255 (mm/s)", 600, "pro", "s"], ["spd", "Drive PWM", 150, "pro", "s"], ["tspd", "Turn PWM", 130, "pro", "s"],
+  ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Turn rate (°/s)", 180, "spike", "s"],
+  ["msc", "ms per cell", 700, "pro", "c"], ["ms90", "ms per 90° turn", 300, "pro", "c"], ["wall", "Wall if closer than (cm)", 18, "", "c"],
+  ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["kp", "Steering KP", 6, "pro", "c"],
+  ["kps", "Steering KP", 1.5, "spike", "c"], ["kd", "Steering KD", 3, "pro", "c"], ["trim", "Trim (+ if it drifts left)", 0, "pro", "c"],
+  ["M1A", "M1A (left)", 8, "pro", "p"], ["M1B", "M1B (left)", 9, "pro", "p"], ["M2A", "M2A (right)", 10, "pro", "p"], ["M2B", "M2B (right)", 11, "pro", "p"],
+  ["TF", "Front TRIG", 2, "pro", "p"], ["EF", "Front ECHO", 3, "pro", "p"], ["TL", "Left TRIG", 4, "pro", "p"], ["EL", "Left ECHO", 5, "pro", "p"],
+  ["TR", "Right TRIG", 6, "pro", "p"], ["ER", "Right ECHO", 7, "pro", "p"],
+  ["pLM", "Left motor", "B", "spike", "p"], ["pRM", "Right motor", "E", "spike", "p"], ["pFE", "Front sensor", "C", "spike", "p"],
+  ["pLE", "Left sensor", "D", "spike", "p"], ["pRE", "Right sensor", "A", "spike", "p"], ["pHP", "HuskyLens", "F", "spike", "p"],
+];
+for (const [id, label, def, bot, grp] of F) {
+  const l = document.createElement("label"); l.className = "f"; l.htmlFor = id; if (bot) l.dataset.only = bot;
+  l.append(label);
+  let el;
+  if (typeof def === "string") { el = document.createElement("select"); for (const p of "ABCDEF") el.add(new Option("Port " + p, p)); }
+  else { el = document.createElement("input"); el.type = "number"; el.step = "any"; }
+  el.id = id; el.value = def; if (grp === "c") el.dataset.cal = "1";
+  l.append(el); $("g_" + grp).append(l);
+}
+function num(id) { const v = parseFloat($(id).value); if (Number.isFinite(v)) return v; const d = F.find((f) => f[0] === id); return d ? +d[2] : 0; }
+const isPro = () => S.bot === "pro";
+const runMode = () => +document.querySelector('input[name="mode"]:checked').value;
+const r1 = (v) => Math.round(v * 10) / 10;
+const vPwm = (p) => { const a = Math.min(255, Math.abs(p)); return Math.sign(p) * num("vmax") * Math.max(0, a - DEAD) / (255 - DEAD); };
+
+function autoCal(quiet) {
+  const cs = num("cell"), wt = num("wallT"), fstop = (cs / 2 - wt / 2 - num("fofs")) / 10, side = (cs / 2 - wt / 2 - num("sofs")) / 10;
+  $("fstop").value = r1(fstop); $("side").value = r1(side); $("wall").value = r1(Math.max(fstop, side) + cs / 20);
+  const v = vPwm(num("spd")), vt = vPwm(num("tspd"));
+  if (v > 0) $("msc").value = Math.round(cs / v * 1000);
+  if (vt > 0) $("ms90").value = Math.round(Math.PI / 4 * num("base") / vt * 1000);
+  S.manualCal = false;
+  if (!quiet) toast("Calibrated from the maze, the robot size and its speed.");
+}
+
+/* ---------- world (mm): walls as boxes, robot, sensors ---------- */
+function world() {
+  const cs = num("cell"), t = Math.max(1, num("wallT")) / 2, B = [];
+  for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) {
+    if (wallAt(r, c, 0)) B.push([c * cs - t, r * cs - t, (c + 1) * cs + t, r * cs + t]);
+    if (wallAt(r, c, 3)) B.push([c * cs - t, r * cs - t, c * cs + t, (r + 1) * cs + t]);
+    if (r === S.R - 1) B.push([c * cs - t, (r + 1) * cs - t, (c + 1) * cs + t, (r + 1) * cs + t]);
+    if (c === S.C - 1) B.push([(c + 1) * cs - t, r * cs - t, (c + 1) * cs + t, (r + 1) * cs + t]);
+  }
+  for (let r = 0; r <= S.R; r++) for (let c = 0; c <= S.C; c++) B.push([c * cs - t, r * cs - t, c * cs + t, r * cs + t]);
+  return B;
+}
+function ray(B, ox, oy, dx, dy) {
+  let best = 4000;
+  for (const b of B) {
+    let t0 = 0, t1 = best, ok = true;
+    for (const [o, d, lo, hi] of [[ox, dx, b[0], b[2]], [oy, dy, b[1], b[3]]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { ok = false; break; } continue; }
+      let ta = (lo - o) / d, tb = (hi - o) / d; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 < best) best = t0;
+  }
+  return best;
+}
+function sensorsOf() {
+  const s = num("sofs"), L = [["F", num("fofs"), 0, 0]];
+  if ($("hasL").checked) L.push(["L", 20, -s, -Math.PI / 2]);
+  if ($("hasR").checked) L.push(["R", 20, s, Math.PI / 2]);
+  return L;
+}
+function sensorRay(B, p, sn) {
+  const c = Math.cos(p.th), s = Math.sin(p.th), ox = p.x + c * sn[1] - s * sn[2], oy = p.y + s * sn[1] + c * sn[2];
+  let d = 4000;
+  for (const da of sn[0] === "F" ? [-0.13, 0, 0.13] : [0]) { const t = p.th + sn[3] + da; d = Math.min(d, ray(B, ox, oy, Math.cos(t), Math.sin(t))); }
+  return { d, ox, oy, a: p.th + sn[3] };
+}
+function body() { return { fr: num("axf"), bk: Math.max(10, num("rl") - num("axf")), hw: num("rw") / 2 }; }
+function hits(B, p, g) {
+  const c = Math.cos(p.th), s = Math.sin(p.th), fr = g.fr - 1, bk = g.bk - 1, hw = g.hw - 1;
+  const pts = [[fr, -hw], [fr, hw], [-bk, hw], [-bk, -hw]].map(([a, b]) => [p.x + a * c - b * s, p.y + a * s + b * c]);
+  const x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0])), y0 = Math.min(...pts.map((q) => q[1])), y1 = Math.max(...pts.map((q) => q[1]));
+  for (const b of B) {
+    if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
+    const cx = (b[0] + b[2]) / 2 - p.x, cy = (b[1] + b[3]) / 2 - p.y, ex = (b[2] - b[0]) / 2, ey = (b[3] - b[1]) / 2;
+    let sep = false;
+    for (const [ax, ay, lo, hi] of [[c, s, -bk, fr], [-s, c, -hw, hw]]) {
+      const m = cx * ax + cy * ay, rr = ex * Math.abs(ax) + ey * Math.abs(ay);
+      if (m + rr < lo || m - rr > hi) { sep = true; break; }
+    }
+    if (!sep) return true;
+  }
+  return false;
+}
+const cellPose = (r, c, h) => { const cs = num("cell"); return { x: (c + 0.5) * cs, y: (r + 0.5) * cs, th: (h - 1) * Math.PI / 2 }; };
+function poseCell(p) {
+  const cs = num("cell"), cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+  return { r: cl(Math.floor(p.y / cs), S.R), c: cl(Math.floor(p.x / cs), S.C), h: ((Math.round(p.th / (Math.PI / 2)) + 1) % 4 + 4) % 4 };
+}
+function pose() { if (!S.pose) S.pose = cellPose(S.start.r, S.start.c, S.start.h); return S.pose; }
+
+/* ---------- simulation: the same steps as the generated program ---------- */
+function simulate(record) {
+  const pro = isPro(), B = world(), g = body(), base = num("base"), sens = sensorsOf(), U = pro ? 1 : 10;
+  const hasL = $("hasL").checked, hasR = $("hasR").checked, cs = num("cell");
+  const WALL = num("wall") * U, FST = num("fstop") * U, SIDE = num("side") * U, HYS = 4 * U, MAXR = pro ? 400 : 2000;
+  const SPEED = num("spd"), TS = num("tspd"), MSC = num("msc"), MS90 = num("ms90"), KP = num("kp"), KD = num("kd"), TRIM = num("trim");
+  const VS = num("vs"), VT = num("vt"), KPS = num("kps");
+  const p0 = pose(), R = { x: p0.x, y: p0.y, th: p0.th, vl: 0, vr: 0, tl: 0, tr: 0, t: 0, odo: 0, ph: "" };
+  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gl = 1 + (rnd() - 0.5) * 0.01, gr = 1 + (rnd() - 0.5) * 0.01, lag = 1 - Math.exp(-1 / (pro ? 40 : 15));
+  const frames = [], maps = [], marks = [];
+  const W = Array.from({ length: S.R }, () => new Uint8Array(S.C)), seen = Array.from({ length: S.R }, () => new Uint8Array(S.C));
+  const D = Array.from({ length: S.R }, () => new Int32Array(S.C));
+  const goals = [...S.goals].map((k) => k.split(",").map(Number)), isGoal = (r, c) => goals.some((q) => q[0] === r && q[1] === c);
+  let dirty = true, r = S.start.r, c = S.start.c, h = S.start.h;
+  function adv(dx, dth) {
+    R.th += dth; R.x += Math.cos(R.th) * dx; R.y += Math.sin(R.th) * dx; R.odo += dx; R.t++;
+    if (R.t % 4 === 0 && hits(B, R, g)) throw { bad: true, msg: "Crashed into a wall at " + (R.t / 1000).toFixed(1) + " s" };
+    if (record && R.t % 20 === 0) {
+      if (dirty) { maps.push(W.map((row) => Uint8Array.from(row))); dirty = false; }
+      frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, ph: R.ph, m: maps.length - 1 });
+    }
+    if (R.t > 600000) throw { bad: true, msg: "Time limit (10 minutes) reached" };
+  }
+  function step(ms) {
+    for (let i = 0; i < ms; i++) {
+      R.vl += (R.tl - R.vl) * lag; R.vr += (R.tr - R.vr) * lag;
+      adv((R.vl + R.vr) / 2000, (R.vl - R.vr) / base / 1000);
+    }
+  }
+  const dist = (k) => { const sn = sens.find((q) => q[0] === k); return sensorRay(B, R, sn).d; };
+  // ---- MOTION 2350 Pro (timed moves, HC-SR04 in cm) ----
+  const drv = (l, rr) => { l = Math.max(-255, Math.min(255, Math.trunc(l))); rr = Math.max(-255, Math.min(255, Math.trunc(rr))); R.tl = vPwm(l) * gl; R.tr = vPwm(rr) * gr; };
+  const rd = (k) => { const d = dist(k), cm = d >= 4000 ? 400 : Math.max(2, d / 10); step(cm >= 400 ? 25 : Math.max(1, Math.round(0.5 + cm * 0.058))); return cm; };
+  // ---- SPIKE (DriveBase with gyro, distance in mm) ----
+  const dm = (k) => { const d = dist(k); return d >= 2000 ? 2000 : Math.max(40, Math.round(d)); };
+  const driveS = (v, w) => { const k = w * Math.PI / 180 * base / 2; R.tl = (v + k) * gl; R.tr = (v - k) * gr; };
+  function straight(mm) {
+    R.vl = R.vr = R.tl = R.tr = 0;
+    const n = Math.abs(mm), sg = Math.sign(mm), st = VS / 1000; let d = 0;
+    while (d < n) { const s = Math.min(st, n - d); adv(s * sg, 0); d += s; }
+  }
+  function turnS(deg) {
+    R.vl = R.vr = R.tl = R.tr = 0;
+    const tot = deg * (1 + (rnd() - 0.5) * 0.004) * Math.PI / 180, n = Math.max(1, Math.ceil(Math.abs(deg) / (VT / 1000)));
+    for (let i = 0; i < n; i++) adv(0, tot / n);
+  }
+  const read = (k) => { const a = pro ? rd(k) : dm(k), b = pro ? rd(k) : dm(k), d = pro ? rd(k) : dm(k); return Math.max(Math.min(a, b), Math.min(Math.max(a, b), d)); };
+  function turnR(q) { if (pro) { drv(TS, -TS); step(MS90 * q); drv(0, 0); step(80); } else turnS(90 * q); }
+  function turnL() { if (pro) { drv(-TS, TS); step(MS90); drv(0, 0); step(80); } else turnS(-90); }
+  function forwardCell() {
+    if (read("F") < FST + 2 * U) return false;
+    if (pro) {
+      const t0 = R.t; let le = null, lt = R.t;
+      while (R.t - t0 < MSC) {
+        const f = rd("F"); if (f < FST) break;
+        const l = hasL ? rd("L") : 400, rr = hasR ? rd("R") : 400; let e = 0;
+        if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+        const de = le === null || R.t === lt ? 0 : Math.max(-5, Math.min(5, (e - le) * 1000 / (R.t - lt))); le = e; lt = R.t;
+        const s = Math.trunc(KP * e + KD * de); drv(SPEED + TRIM + s, SPEED - TRIM - s);
+      }
+      drv(0, 0); step(60);
+      let f = read("F");
+      if (f < WALL) {
+        const t1 = R.t;
+        while (R.t - t1 < 900) { f = rd("F"); if (Math.abs(f - FST) < 0.8) break; const v = f > FST ? 80 : -80; drv(v, v); }
+        drv(0, 0); step(40);
+      }
+    } else {
+      const o0 = R.odo;
+      let blocked = false;
+      while (R.odo - o0 < cs - 30) {
+        if (dm("F") < FST) { blocked = true; break; }
+        const l = hasL ? dm("L") : 2000, rr = hasR ? dm("R") : 2000; let e = 0;
+        if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+        driveS(VS, Math.max(-60, Math.min(60, KPS * e - 2 * herr()))); step(10);
+      }
+      R.tl = R.tr = 0; step(30);
+      if (!blocked) straight(Math.min(cs - (R.odo - o0), dm("F") - FST));
+      const f = read("F"); if (f < WALL) straight(f - FST);
+    }
+    return true;
+  }
+  const th0 = R.th, h0 = h, herr = () => { let e = ((R.th - th0) * 180 / Math.PI - (h - h0) * 90) % 360; if (e > 180) e -= 360; if (e < -180) e += 360; return e; };
+  function turnTo(d) { const diff = (d - h + 4) % 4; if (!pro) { h = d; const e = herr(); if (Math.abs(e) > 1) turnS(-e); return; } if (diff === 1) turnR(1); else if (diff === 2) turnR(2); else if (diff === 3) turnL(); h = d; }
+  const inside = (rr, cc) => rr >= 0 && cc >= 0 && rr < S.R && cc < S.C;
+  function addW(rr, cc, d) { if (!(W[rr][cc] & (1 << d))) dirty = true; W[rr][cc] |= 1 << d; const nr = rr + DR[d], nc = cc + DC[d]; if (inside(nr, nc)) W[nr][nc] |= 1 << ((d + 2) % 4); }
+  function remW(rr, cc, d) { const nr = rr + DR[d], nc = cc + DC[d]; if (!inside(nr, nc)) return; if (W[rr][cc] & (1 << d)) dirty = true; W[rr][cc] &= ~(1 << d); W[nr][nc] &= ~(1 << ((d + 2) % 4)); }
+  function outer() {
+    for (let i = 0; i < S.R; i++) { W[i].fill(0); seen[i].fill(0); }
+    for (let i = 0; i < S.C; i++) { addW(0, i, 0); addW(S.R - 1, i, 2); }
+    for (let i = 0; i < S.R; i++) { addW(i, 0, 3); addW(i, S.C - 1, 1); }
+    dirty = true;
+  }
+  function loadApp() { for (let rr = 0; rr < S.R; rr++) for (let cc = 0; cc < S.C; cc++) { let v = 0; for (let d = 0; d < 4; d++) if (wallAt(rr, cc, d)) v |= 1 << d; W[rr][cc] = v; seen[rr][cc] = 1; } dirty = true; }
+  function flood(toStart, known) {
+    for (const row of D) row.fill(9999);
+    const q = toStart ? [[S.start.r, S.start.c]] : goals.map((x) => x.slice());
+    for (const [rr, cc] of q) D[rr][cc] = 0;
+    for (let i = 0; i < q.length; i++) {
+      const [rr, cc] = q[i];
+      for (let d = 0; d < 4; d++) {
+        if (W[rr][cc] & (1 << d)) continue;
+        const nr = rr + DR[d], nc = cc + DC[d];
+        if (!inside(nr, nc) || (known && !seen[nr][nc])) continue;
+        if (D[nr][nc] > D[rr][cc] + 1) { D[nr][nc] = D[rr][cc] + 1; q.push([nr, nc]); }
+      }
+    }
+  }
+  function best() {
+    let b = -1, bd = 9999;
+    for (const k of [0, 1, 3, 2]) { const d = (h + k) % 4; if (W[r][c] & (1 << d)) continue; const nr = r + DR[d], nc = c + DC[d]; if (inside(nr, nc) && D[nr][nc] < bd) { bd = D[nr][nc]; b = d; } }
+    return b;
+  }
+  function look(q) { if (q === 1) turnR(1); else turnL(); const d = read("F"); if (q === 1) turnL(); else turnR(1); return d; }
+  function sense() {
+    const f = read("F"), l = hasL ? read("L") : look(3), rr = hasR ? read("R") : look(1), dl = (h + 3) % 4, dr = (h + 1) % 4;
+    for (const [v, d] of [[l, dl], [f, h], [rr, dr]]) { if (v < WALL) addW(r, c, d); else if (v > WALL + HYS) remW(r, c, d); }
+    seen[r][c] = 1;
+  }
+  function explore(toStart) {
+    let steps = 0;
+    for (;;) {
+      sense();
+      if (toStart ? (r === S.start.r && c === S.start.c) : isGoal(r, c)) return;
+      flood(toStart, false);
+      let d = D[r][c] < 9999 ? best() : -1;
+      if (d < 0) { outer(); sense(); flood(toStart, false); d = best(); if (d < 0) d = (h + 2) % 4; }
+      turnTo(d);
+      if (forwardCell()) { r += DR[h]; c += DC[h]; } else addW(r, c, h);
+      if (++steps > S.R * S.C * 6) { outer(); steps = 0; }
+    }
+  }
+  function speedRun() {
+    flood(false, true); if (D[r][c] >= 9999) flood(false, false);
+    for (let i = 0; i < S.R * S.C * 2 && !isGoal(r, c); i++) {
+      const d = best(); if (d < 0) break;
+      turnTo(d);
+      if (forwardCell()) { r += DR[h]; c += DC[h]; } else { addW(r, c, h); flood(false, false); }
+    }
+  }
+  let result;
+  try {
+    outer();
+    if (runMode() === 0) {
+      R.ph = "path"; loadApp();
+      const p = solve(), path = p ? pathLetters(p) : "";
+      if (!path) { R.ph = "search"; explore(false); }
+      for (const ch of path) {
+        turnTo(LET.indexOf(ch));
+        if (!forwardCell()) { marks.push({ t: R.t, msg: "unexpected wall: searching" }); R.ph = "search"; explore(false); break; }
+        r += DR[h]; c += DC[h];
+      }
+    } else {
+      R.ph = "search"; explore(false); marks.push({ t: R.t, msg: "goal found" });
+      R.ph = "return"; explore(true); turnTo(S.start.h);
+      R.ph = "speed run"; const ts = R.t; speedRun(); marks.push({ t: R.t, msg: "speed run " + ((R.t - ts) / 1000).toFixed(1) + " s" });
+    }
+    drv(0, 0); step(200);
+    const at = poseCell(R), ok = isGoal(at.r, at.c);
+    result = ok ? { ok: true, msg: (runMode() ? "Search, return and speed run done: " + marks.map((m) => m.msg).slice(-1)[0] + ", " : "Reached the goal in ") + (R.t / 1000).toFixed(1) + " s total" }
+      : { bad: true, msg: "Program ended away from the goal (row " + at.r + ", column " + at.c + ")" };
+  } catch (e) {
+    result = e && e.msg ? e : { bad: true, msg: "Error: " + (e && e.message ? e.message : e) };
+  }
+  if (record) { maps.push(W.map((row) => Uint8Array.from(row))); frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, ph: R.ph, m: maps.length - 1 }); }
+  return { frames, maps, result };
+}
+function pathLetters(p) {
+  let s = "";
+  for (let i = 1; i < p.length; i++) { const dr = p[i][0] - p[i - 1][0], dc = p[i][1] - p[i - 1][1]; s += dr < 0 ? "N" : dc > 0 ? "E" : dr > 0 ? "S" : "W"; }
+  return s;
+}
+function runSim() {
+  stopPlay();
+  const out = simulate(true);
+  S.frames = out.frames; S.maps = out.maps; S.result = out.result; S.idx = 0;
+  $("scrub").max = Math.max(0, S.frames.length - 1); $("scrub").value = 0;
+  play();
+}
+function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
+function play() {
+  if (!S.frames.length) return;
+  S.playing = true; let last = performance.now();
+  const tick = (now) => {
+    if (!S.playing) return;
+    S.idx += (now - last) / 20 * +$("pspd").value; last = now;
+    if (S.idx >= S.frames.length - 1) { S.idx = S.frames.length - 1; S.playing = false; }
+    $("scrub").value = Math.floor(S.idx); draw();
+    if (S.playing) S.raf = requestAnimationFrame(tick); else showResult();
+  };
+  S.raf = requestAnimationFrame(tick);
+}
+function showResult() { if (S.result) setStatus(S.result.msg, S.result.ok ? "ok" : "bad"); }
+function stopPlay() { S.playing = false; cancelAnimationFrame(S.raf); }
+function resetRun() { stopPlay(); S.frames = []; S.maps = []; S.idx = 0; S.result = null; $("scrub").max = 0; setStatus("Ready"); draw(); }
+
+/* ---------- picture: straighten, crop, read the grid ---------- */
+function straighten(src) {
+  const Wd = src.width, Hd = src.height, px = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, Wd, Hd).data;
+  const g = new Uint8Array(Wd * Hd);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
+  if ($("lightWalls").checked) for (let i = 0; i < g.length; i++) g[i] = 255 - g[i];
+  const thr = otsu(g), m = new Uint8Array(Wd * Hd);
+  let fr = 0, fg = 0, fb = 0, fn = 0;
+  for (let i = 0; i < g.length; i++) { if (g[i] < thr) m[i] = 1; else { fr += px[i * 4]; fg += px[i * 4 + 1]; fb += px[i * 4 + 2]; fn++; } }
+  const seenM = new Uint8Array(Wd * Hd), st = new Int32Array(Wd * Hd);
+  let bestPts = null, bestN = 0, innerPts = null, innerN = 0;
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || seenM[i]) continue;
+    let sp = 0, n = 0, touch = false; const rows = new Map();
+    st[sp++] = i; seenM[i] = 1;
+    while (sp) {
+      const k = st[--sp], x = k % Wd, y = (k - x) / Wd; n++;
+      if (x === 0 || y === 0 || x === Wd - 1 || y === Hd - 1) touch = true;
+      const e = rows.get(y); if (!e) rows.set(y, [x, x]); else { if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
+      if (x > 0 && m[k - 1] && !seenM[k - 1]) { seenM[k - 1] = 1; st[sp++] = k - 1; }
+      if (x < Wd - 1 && m[k + 1] && !seenM[k + 1]) { seenM[k + 1] = 1; st[sp++] = k + 1; }
+      if (y > 0 && m[k - Wd] && !seenM[k - Wd]) { seenM[k - Wd] = 1; st[sp++] = k - Wd; }
+      if (y < Hd - 1 && m[k + Wd] && !seenM[k + Wd]) { seenM[k + Wd] = 1; st[sp++] = k + Wd; }
+    }
+    if (n < 60) continue;
+    const pts = []; rows.forEach((e, y) => { pts.push([e[0], y], [e[1], y]); });
+    if (n > bestN) { bestN = n; bestPts = pts; }
+    if (!touch && n > innerN) { innerN = n; innerPts = pts; }
+  }
+  const P = innerPts && innerN > 400 ? innerPts : bestPts;
+  if (!P || P.length < 8) return src;
+  const hl = hull(P); let bestA = Infinity, ang = 0;
+  for (let i = 0; i < hl.length; i++) {
+    const a = hl[i], b = hl[(i + 1) % hl.length], t = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(t), s = Math.sin(t);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p of hl) { const u = p[0] * c + p[1] * s, v = -p[0] * s + p[1] * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    if ((u1 - u0) * (v1 - v0) < bestA) { bestA = (u1 - u0) * (v1 - v0); ang = t; }
+  }
+  ang = ((ang % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); if (ang > Math.PI / 4) ang -= Math.PI / 2;
+  if (Math.abs(ang) < 0.008) return src;
+  const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang)), nw = Math.round(Wd * ca + Hd * sa), nh = Math.round(Wd * sa + Hd * ca);
+  const cv = document.createElement("canvas"); cv.width = nw; cv.height = nh;
+  const x = cv.getContext("2d", { willReadFrequently: true });
+  x.fillStyle = fn ? "rgb(" + Math.round(fr / fn) + "," + Math.round(fg / fn) + "," + Math.round(fb / fn) + ")" : "#fff"; x.fillRect(0, 0, nw, nh);
+  x.translate(nw / 2, nh / 2); x.rotate(-ang); x.drawImage(src, -Wd / 2, -Hd / 2);
+  S.tilt = ang;
+  return cv;
+}
+function hull(P) {
+  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function setImage(src) {
+  const k = Math.min(1, 900 / Math.max(src.width, src.height));
+  let cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(src.width * k)); cv.height = Math.max(1, Math.round(src.height * k));
+  cv.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, cv.width, cv.height);
+  S.tilt = 0;
+  if ($("deskew").checked) cv = straighten(cv);
+  S.img = cv; S.thrAuto = true;
+  if (detect(true)) {
+    defaultsStartGoal(); S.pose = null; resetRun();
+    toast("Found a " + S.C + " × " + S.R + " maze" + (S.tilt ? ", straightened by " + (S.tilt * 180 / Math.PI).toFixed(1) + "°" : "") + ". Check the walls, start and goal.");
+  }
+  update();
+}
+function loadFile(file) {
+  if (!file || !/^image\//.test(file.type)) { toast("That file is not a picture. Use a JPG or PNG photo of the maze."); return; }
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => { URL.revokeObjectURL(url); setImage(im); };
+  im.onerror = () => { URL.revokeObjectURL(url); toast("This picture could not be opened. Try a JPG or PNG."); };
+  im.src = url;
+}
+function sampleMaze() {
+  S.img = null; grid(6, 6);
+  for (const [wx, wy, d] of SAMPLE) setWall(5 - wy, wx, [0, 1, 2, 3][d], true);
+  defaultsStartGoal(); S.pose = null; $("cols").value = 6; $("rows").value = 6;
+}
+function rot90() {
+  if (S.img) {
+    const s = S.img, cv = document.createElement("canvas"); cv.width = s.height; cv.height = s.width;
+    const x = cv.getContext("2d", { willReadFrequently: true }); x.translate(cv.width, 0); x.rotate(Math.PI / 2); x.drawImage(s, 0, 0);
+    S.img = cv; if (detect(true)) defaultsStartGoal();
+  } else {
+    const C = S.C, R = S.R, w = [];
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (let d = 0; d < 4; d++) if (wallAt(r, c, d)) w.push([r, c, d]);
+    const goals = [...S.goals].map((k) => k.split(",").map(Number)), st = S.start;
+    grid(R, C);
+    for (const [r, c, d] of w) setWall(c, R - 1 - r, (d + 1) % 4, true);
+    S.start = { r: st.c, c: R - 1 - st.r, h: (st.h + 1) % 4 };
+    S.goals = new Set(goals.map(([r, c]) => c + "," + (R - 1 - r)));
+    $("cols").value = S.C; $("rows").value = S.R;
+  }
+  S.pose = null; resetRun(); update();
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  const cv = $("board"), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  const cs = num("cell"), pad = 22, cp = Math.floor(Math.min(716 / S.C, 716 / S.R)), k = cp / cs;
+  const Wd = cp * S.C + 2 * pad, Hd = cp * S.R + 2 * pad, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(Wd * dpr) || cv.height !== Math.round(Hd * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = Math.round(Hd * dpr); }
+  cv.style.aspectRatio = Wd + " / " + Hd;
+  S.geo = { pad, k, Wd, Hd };
+  const x = cv.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = col("--surface"); x.fillRect(0, 0, Wd, Hd);
+  x.save(); x.translate(pad, pad); x.scale(k, k);
+  x.fillStyle = col("--goal"); x.globalAlpha = 0.22;
+  for (const key of S.goals) { const [r, c] = key.split(",").map(Number); x.fillRect(c * cs, r * cs, cs, cs); }
+  x.globalAlpha = 1;
+  const fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null;
+  if (!fr && runMode() === 0) {
+    const p = solve();
+    if (p) { x.strokeStyle = col("--path"); x.lineWidth = 3 / k; x.setLineDash([8 / k, 6 / k]); x.beginPath();
+      p.forEach(([r, c], i) => { const px = (c + 0.5) * cs, py = (r + 0.5) * cs; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); x.setLineDash([]); }
+  }
+  const B = world(); x.fillStyle = col("--wall"); for (const b of B) x.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+  if (fr && S.maps[fr.m]) {
+    const M = S.maps[fr.m]; x.strokeStyle = col("--start"); x.lineWidth = 4 / k; x.beginPath();
+    for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) {
+      if (M[r][c] & 1) { x.moveTo(c * cs + 8, r * cs + 8); x.lineTo((c + 1) * cs - 8, r * cs + 8); }
+      if (M[r][c] & 8) { x.moveTo(c * cs + 8, r * cs + 8); x.lineTo(c * cs + 8, (r + 1) * cs - 8); }
+      if (M[r][c] & 2) { x.moveTo((c + 1) * cs - 8, r * cs + 8); x.lineTo((c + 1) * cs - 8, (r + 1) * cs - 8); }
+      if (M[r][c] & 4) { x.moveTo(c * cs + 8, (r + 1) * cs - 8); x.lineTo((c + 1) * cs - 8, (r + 1) * cs - 8); }
+    }
+    x.stroke();
+    x.strokeStyle = col("--accent"); x.globalAlpha = 0.7; x.lineWidth = 2.5 / k; x.beginPath();
+    for (let i = 0; i <= Math.floor(S.idx); i += 2) { const f = S.frames[i]; i ? x.lineTo(f.x, f.y) : x.moveTo(f.x, f.y); }
+    x.stroke(); x.globalAlpha = 1;
+  }
+  const p = fr || pose(), reads = readings(B, p);
+  drawRobot(x, p, k, col, reads, !fr);
+  x.restore();
+  showReadings(reads, fr);
+}
+function readings(B, p) { return sensorsOf().map((sn) => ({ k: sn[0], ...sensorRay(B, p, sn) })); }
+function drawRobot(x, p, k, col, reads, handle) {
+  const g = body(), base = num("base");
+  for (const q of reads) {
+    x.strokeStyle = "#E8590C"; x.lineWidth = 1.5 / k; x.beginPath(); x.moveTo(q.ox, q.oy);
+    const d = Math.min(q.d, 1200); x.lineTo(q.ox + Math.cos(q.a) * d, q.oy + Math.sin(q.a) * d); x.stroke();
+  }
+  x.save(); x.translate(p.x, p.y); x.rotate(p.th);
+  x.fillStyle = "#222"; x.fillRect(-28, -base / 2 - 9, 56, 18); x.fillRect(-28, base / 2 - 9, 56, 18);
+  x.fillStyle = isPro() ? "rgba(214,38,28,.88)" : "rgba(242,183,5,.9)";
+  x.beginPath(); x.roundRect ? x.roundRect(-g.bk, -g.hw, g.bk + g.fr, 2 * g.hw, 14) : x.rect(-g.bk, -g.hw, g.bk + g.fr, 2 * g.hw); x.fill();
+  x.fillStyle = "#fff"; x.beginPath(); x.moveTo(g.fr - 8, 0); x.lineTo(g.fr - 34, -16); x.lineTo(g.fr - 34, 16); x.closePath(); x.fill();
+  x.fillStyle = "#1b4f8a";
+  for (const sn of sensorsOf()) { x.save(); x.translate(sn[1], sn[2]); x.rotate(sn[3]); x.fillRect(-6, -14, 12, 28); x.restore(); }
+  if (!isPro() && $("hasCam").checked) { x.fillStyle = "#111"; x.fillRect(g.fr - 30, -22, 22, 44); x.fillStyle = "#3AAEEA"; x.beginPath(); x.arc(g.fr - 19, 0, 7, 0, 7); x.fill(); }
+  if (handle) {
+    x.strokeStyle = col("--start"); x.lineWidth = 2 / k; x.beginPath(); x.moveTo(g.fr, 0); x.lineTo(g.fr + 34, 0); x.stroke();
+    x.fillStyle = col("--start"); x.beginPath(); x.arc(g.fr + 34, 0, 10 / k * 1.2, 0, 7); x.fill();
+  }
+  x.restore();
+}
+function showReadings(reads, fr) {
+  const pro = isPro(), U = pro ? 1 : 10, WALL = num("wall"), unit = pro ? " cm" : " mm", names = { F: "Front", L: "Left", R: "Right" };
+  const st = fr ? poseCell(fr) : S.start, out = [];
+  for (const q of reads) {
+    const v = pro ? (q.d >= 4000 ? 400 : Math.max(2, q.d / 10)) : (q.d >= 2000 ? 2000 : Math.max(40, Math.round(q.d)));
+    const wall = v / U < WALL;
+    out.push('<div class="chip' + (wall ? " on" : "") + '"><b>' + (pro ? r1(v) : v) + unit + "</b><span>" + names[q.k] + (wall ? " · wall" : " · open") + "</span></div>");
+  }
+  out.push('<div class="chip"><b>' + (st.r + 1) + " · " + (st.c + 1) + "</b><span>Row · column, facing " + ["up", "right", "down", "left"][st.h] + "</span></div>");
+  if (fr) out.push('<div class="chip"><b>' + (fr.t / 1000).toFixed(1) + " s</b><span>" + fr.ph + "</span></div>");
+  $("read").innerHTML = out.join("");
+}
+
+/* ---------- program ---------- */
+function genCode() {
+  const pro = isPro(), p = solve(), st = S.start, hasL = $("hasL").checked, hasR = $("hasR").checked, cam = !pro && $("hasCam").checked;
+  const hex = [];
+  for (let r = 0; r < S.R; r++) { let s = ""; for (let c = 0; c < S.C; c++) { let v = 0; for (let d = 0; d < 4; d++) if (wallAt(r, c, d)) v |= 1 << d; s += v.toString(16); } hex.push(s); }
+  const goals = [...S.goals].map((k) => k.split(",").map(Number)), son = ["front"].concat(hasL ? ["left"] : [], hasR ? ["right"] : []);
+  const v = { H: S.R, W: S.C, SR: st.r, SC: st.c, SH: st.h, SHN: ["up", "right", "down", "left"][st.h], PATH: p ? pathLetters(p) : "", MODE: runMode(),
+    GOALTXT: goals.map(([r, c]) => "row " + r + " col " + c).join(", ") || "none", NSONAR: son.length, SONARTXT: son.join(", ") };
+  const f1 = (id) => r1(num(id)).toFixed(1);
+  if (pro) {
+    for (const id of ["M1A", "M1B", "M2A", "M2B", "TF", "EF", "TL", "EL", "TR", "ER"]) v[id] = Math.round(num(id));
+    Object.assign(v, { NG: goals.length, GOALS: goals.map(([r, c]) => "{" + r + ", " + c + "}").join(", "), MAPROWS: hex.map((s) => '  "' + s + '",').join("\n"),
+      SPD: Math.round(num("spd")), TSPD: Math.round(num("tspd")), MSC: Math.round(num("msc")), MS90: Math.round(num("ms90")), WALL: f1("wall"), FSTOP: f1("fstop"),
+      SIDE: f1("side"), KP: f1("kp"), KD: f1("kd"), TRIM: Math.round(num("trim")), HASL: String(hasL), HASR: String(hasR) });
+  } else {
+    const port = (id) => $(id).value;
+    Object.assign(v, { LM: port("pLM"), RM: port("pRM"), FE: port("pFE"), LE: hasL ? "Port." + port("pLE") : "None", RE: hasR ? "Port." + port("pRE") : "None",
+      HP: cam ? "Port." + port("pHP") : "None", HPOW: $("hpow").value, CAMTXT: cam ? "port " + port("pHP") + ", power " + ($("hpow").value === "0" ? "own battery" : "cable pin " + $("hpow").value) : "not used",
+      GOALS: goals.map(([r, c]) => "(" + r + ", " + c + ")").join(", "), MAPROWS: hex.map((s) => '    "' + s + '",').join("\n"),
+      CELL: Math.round(num("cell")), WHEEL: Math.round(num("wheel")), AXLE: Math.round(num("base")), VS: Math.round(num("vs")), VT: Math.round(num("vt")),
+      WALLMM: Math.round(num("wall") * 10), FSTOPMM: Math.round(num("fstop") * 10), SIDEMM: Math.round(num("side") * 10), KP: r1(num("kps")) });
+  }
+  return $(pro ? "tplPro" : "tplSpike").textContent.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v ? String(v[k]) : m));
+}
+function warnings() {
+  const w = [], cs = num("cell"), wt = num("wallT"), g = body(), room = cs / 2 - wt / 2, pro = isPro();
+  if (!solve()) w.push("No way from the start to the goal on this map. In path mode the robot will search instead.");
+  if (2 * g.hw > cs - wt - 20) w.push("The robot is too wide for the corridors.");
+  if (Math.hypot(Math.max(g.fr, g.bk), g.hw) > room) w.push("The robot is too long to turn in a cell: its corners hit the walls.");
+  if (num("fstop") < (pro ? 2 : 4)) w.push("Front stop is " + num("fstop") + " cm: too close for the " + (pro ? "HC-SR04 (2 cm minimum)" : "SPIKE sensor (about 4 cm minimum)") + ". Move the sensor back.");
+  if (!$("hasL").checked && !$("hasR").checked) w.push("Front sensor only: the robot turns to look left and right in every cell. On the MOTION 2350 Pro the timed turns drift with no side walls to steer by: fit side sensors for long searches.");
+  if (S.manualCal) w.push("Calibration was changed by hand. Press Auto-calibrate to work it out again.");
+  return w;
+}
+const HOW = {
+  pro: ["Arduino IDE → Boards Manager: install <b>Raspberry Pi Pico/RP2040/RP2350</b> by Earle Philhower. Board: <b>Cytron MOTION 2350 Pro</b> (or Generic RP2350).",
+    "Wire the left motor to M1, the right motor to M2, the ultrasonic sensors to the pins set above (5 V sensors need a divider on ECHO).",
+    "Paste the sketch and upload. First set <code>TEST_MODE 1</code> (one cell) and <code>2</code> (90° turn) and tune <code>MS_PER_CELL</code> and <code>MS_PER_90</code>. <code>TEST_MODE 3</code> prints the sensors.",
+    "Put the robot on the start facing the way it faces here, set <code>TEST_MODE 0</code>, press button <b>GP20</b>. Three beeps = goal."],
+  spike: ["Open <a href=\"https://code.pybricks.com\" target=\"_blank\" rel=\"noopener\">code.pybricks.com</a> in Chrome or Edge and connect the hub.",
+    "Paste the program. First run with <code>CALIBRATE = True</code> to check the sensor readings.",
+    "Set <code>CALIBRATE = False</code>, put the robot on the start facing the way it faces here and press ▶. Press <b>Y</b> if Pybricks asks about port power (HuskyLens).",
+    "Green light and three beeps = goal. RIGHT button runs again, CENTER ends the program."],
+};
+function update() {
+  keepStartGoal();
+  if ($("autofit").checked) { const g = body(), need = Math.ceil(2 * Math.hypot(Math.max(g.fr, g.bk), g.hw) + num("wallT") + 50); if (num("cell") < need) { $("cell").value = need; S.pose = null; } }
+  if (!S.manualCal) autoCal(true);
+  S.code = genCode();
+  const pro = isPro();
+  $("code").textContent = S.code;
+  $("codeTitle").textContent = pro ? "Arduino sketch for the MOTION 2350 Pro" : "Pybricks program for SPIKE Prime";
+  $("pinTitle").textContent = pro ? "Pins" : "Ports";
+  $("dlBtn").textContent = pro ? "Download .ino" : "Download .py";
+  $("codeInfo").textContent = S.code.split("\n").length + " lines · " + S.R + " × " + S.C + " maze · " + (runMode() ? "search mode" : "path mode");
+  $("how").innerHTML = HOW[S.bot].map((s) => "<li>" + s + "</li>").join("");
+  $("warns").innerHTML = warnings().map((s) => "<li>" + s + "</li>").join("");
+  $("calHint").textContent = pro ? "Front stop and side readings come from the cell size and sensor places; ms values from the speed. Tune ms on the real robot." : "Distances go into the program in mm. SPIKE drives by its wheel encoders and gyro, so no timing values are needed.";
+  document.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== S.bot; });
+  document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bot === S.bot)));
+  draw(); save();
+}
+
+/* ---------- save / restore ---------- */
+function save() {
+  try {
+    const o = { bot: S.bot, mode: runMode(), snap: $("snap").checked, autofit: $("autofit").checked, hasL: $("hasL").checked, hasR: $("hasR").checked, hasCam: $("hasCam").checked, hpow: $("hpow").value,
+      manualCal: S.manualCal, f: {}, maze: { C: S.C, R: S.R, V: S.V, Hz: S.Hz, goals: [...S.goals], start: S.start, pose: S.pose } };
+    for (const f of F) o.f[f[0]] = $(f[0]).value;
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch (e) { /* not saved */ }
+}
+function restore() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { o = null; }
+  if (!o || !o.maze || !Array.isArray(o.maze.V)) return false;
+  S.bot = o.bot === "spike" ? "spike" : "pro";
+  const m = document.querySelector('input[name="mode"][value="' + (o.mode ? 1 : 0) + '"]'); if (m) m.checked = true;
+  for (const k of ["snap", "autofit", "hasL", "hasR", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
+  if (o.hpow) $("hpow").value = o.hpow;
+  for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
+  S.manualCal = !!o.manualCal;
+  grid(o.maze.C, o.maze.R); S.V = o.maze.V; S.Hz = o.maze.Hz; S.goals = new Set(o.maze.goals); S.start = o.maze.start; S.pose = o.maze.pose || null;
+  $("cols").value = S.C; $("rows").value = S.R;
+  return true;
+}
+
+/* ---------- events ---------- */
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  S.mode = b.dataset.mode; document.querySelectorAll("[data-mode]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+}));
+document.querySelectorAll("[data-bot]").forEach((b) => b.addEventListener("click", () => { S.bot = b.dataset.bot; resetRun(); update(); }));
+document.querySelectorAll('input[name="mode"], #hasL, #hasR, #hasCam, #hpow, #snap, #autofit').forEach((el) => el.addEventListener("change", () => { resetRun(); update(); }));
+for (const f of F) $(f[0]).addEventListener("change", () => { if (f[4] === "c") S.manualCal = true; if (f[0] === "cell") S.pose = null; resetRun(); update(); });
+$("calBtn").addEventListener("click", () => { autoCal(false); resetRun(); update(); });
+$("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").hidden = false; });
+drop.addEventListener("dragleave", () => { $("dropzone").hidden = true; });
+drop.addEventListener("drop", (e) => { e.preventDefault(); $("dropzone").hidden = true; loadFile(e.dataTransfer.files[0]); });
+$("sampleBtn").addEventListener("click", () => { sampleMaze(); resetRun(); update(); });
+$("blankBtn").addEventListener("click", () => { S.img = null; grid(+$("cols").value || 6, +$("rows").value || 6); defaultsStartGoal(); S.pose = null; resetRun(); update(); });
+$("rotBtn").addEventListener("click", rot90);
+$("autoBtn").addEventListener("click", () => { S.thrAuto = true; if (detect(true)) { defaultsStartGoal(); S.pose = null; } resetRun(); update(); });
+$("thr").addEventListener("input", () => { S.thrAuto = false; S.thr = +$("thr").value; if (S.img) detect(false); resetRun(); update(); });
+["cols", "rows"].forEach((id) => $(id).addEventListener("change", () => {
+  const C = Math.max(2, Math.min(16, +$("cols").value || 6)), R = Math.max(2, Math.min(16, +$("rows").value || 6));
+  if (S.img) { grid(C, R); detect(false); } else grid(C, R);
+  keepStartGoal(); S.pose = null; resetRun(); update();
+}));
+$("lightWalls").addEventListener("change", () => { if (S.img) { detect(true); defaultsStartGoal(); S.pose = null; } resetRun(); update(); });
+$("runBtn").addEventListener("click", runSim);
+$("stopBtn").addEventListener("click", () => { stopPlay(); setStatus("Paused"); });
+$("resetBtn").addEventListener("click", resetRun);
+$("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); if (S.idx >= S.frames.length - 1) showResult(); });
+const cvb = $("board");
+function toMM(e) { const b = cvb.getBoundingClientRect(), g = S.geo; return [((e.clientX - b.left) / b.width * g.Wd - g.pad) / g.k, ((e.clientY - b.top) / b.height * g.Hd - g.pad) / g.k]; }
+function local(p, x, y) { const c = Math.cos(p.th), s = Math.sin(p.th), dx = x - p.x, dy = y - p.y; return [dx * c + dy * s, -dx * s + dy * c]; }
+cvb.addEventListener("pointerdown", (e) => {
+  if (!S.geo) return;
+  const [x, y] = toMM(e), p = pose(), g = body(), [u, v] = local(p, x, y), tol = 14 / S.geo.k;
+  if (S.frames.length) resetRun();
+  if (Math.hypot(u - g.fr - 34, v) < tol + 6) { S.drag = { rot: true }; cvb.setPointerCapture(e.pointerId); return; }
+  if (u > -g.bk - tol && u < g.fr + tol && Math.abs(v) < g.hw + tol) { S.drag = { dx: x - p.x, dy: y - p.y }; cvb.setPointerCapture(e.pointerId); return; }
+  const cs = num("cell"), cu = x / cs, cv = y / cs;
+  if (cu < 0 || cv < 0 || cu > S.C || cv > S.R) return;
+  if (S.mode === "goal") {
+    const key = Math.min(S.R - 1, Math.floor(cv)) + "," + Math.min(S.C - 1, Math.floor(cu));
+    if (S.goals.has(key)) { if (S.goals.size > 1) S.goals.delete(key); } else S.goals.add(key);
+  } else {
+    const du = Math.abs(cu - Math.round(cu)), dv = Math.abs(cv - Math.round(cv));
+    if (Math.min(du, dv) > 0.3) return;
+    if (du < dv) { const c = Math.round(cu), r = Math.floor(cv); if (c > 0 && c < S.C && r >= 0 && r < S.R) setWall(r, c - 1, 1, !wallAt(r, c - 1, 1)); }
+    else { const r = Math.round(cv), c = Math.floor(cu); if (r > 0 && r < S.R && c >= 0 && c < S.C) setWall(r - 1, c, 2, !wallAt(r - 1, c, 2)); }
+  }
+  update();
+});
+cvb.addEventListener("pointermove", (e) => {
+  if (!S.drag) return;
+  const [x, y] = toMM(e), p = pose();
+  if (S.drag.rot) p.th = Math.atan2(y - p.y, x - p.x);
+  else { p.x = Math.max(0, Math.min(S.C * num("cell"), x - S.drag.dx)); p.y = Math.max(0, Math.min(S.R * num("cell"), y - S.drag.dy)); }
+  S.start = poseCell(p); draw();
+});
+cvb.addEventListener("pointerup", () => {
+  if (!S.drag) return;
+  S.drag = null; const p = pose(); S.start = poseCell(p);
+  if ($("snap").checked) S.pose = cellPose(S.start.r, S.start.c, S.start.h);
+  update();
+});
+let downloads = null;
+const inClaude = !!(window.claude && typeof window.claude.use === "function");
+if (inClaude) window.claude.use("downloads").then((d) => { downloads = d; }).catch(() => { downloads = null; });
+$("dlBtn").addEventListener("click", () => {
+  const name = isPro() ? "maze_runner.ino" : "maze_runner_spike.py";
+  if (inClaude) {
+    if (!downloads) { toast("Saving files is not available here. Use Copy code."); return; }
+    downloads.save({ filename: name.replace(/\.\w+$/, ".zip"), data: makeZip(name, S.code) })
+      .then(() => toast("Saved. " + name + " is inside the zip.")).catch((e) => toast(e && e.code === "declined" ? "Download cancelled." : "Could not save here. Use Copy code."));
+    return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.code], { type: "text/plain" })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Downloaded " + name);
+});
+$("copyBtn").addEventListener("click", () => {
+  const sel = () => { const r = document.createRange(); r.selectNodeContents($("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Program selected. Press Ctrl+C to copy it."); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(S.code).then(() => toast("Copied.")).catch(sel); else sel();
+});
+window.addEventListener("resize", draw);
+window.__maze = { S, simulate, runSim, update, setImage, genCode, autoCal, world, pose, poseCell, cellPose };
+if (!restore()) sampleMaze();
+update();
+})();
+</script>

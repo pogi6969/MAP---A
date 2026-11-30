@@ -1,0 +1,965 @@
+<title>Robot Line Sim</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: arena (track + robot + sensor strip) on the left, sketch editor and tool tabs on the right */
+:root{--bg:#EEF1F4;--panel:#FFFFFF;--sunk:#F5F7F9;--ink:#141A21;--muted:#59636F;--line:#D3D9E0;--accent:#D4261C;--accent-ink:#FFFFFF;--ok:#17803D;--bad:#B42318;--warn:#9A5B00;
+--f-h:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-b:"Inter","Segoe UI",system-ui,sans-serif;--f-m:"JetBrains Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1216;--panel:#161C22;--sunk:#11161B;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;--ok:#4ADE80;--bad:#F87171;--warn:#FBBF24;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0E1216;--panel:#161C22;--sunk:#11161B;--ink:#E5EAEF;--muted:#97A3AF;--line:#2B3540;--accent:#F0483E;--accent-ink:#1A0605;--ok:#4ADE80;--bad:#F87171;--warn:#FBBF24;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-b)}
+.wrap{max-width:1400px;margin:0 auto;padding-block:18px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+h1{font:700 26px/1.1 var(--f-h);margin:0;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:80ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{font:600 13px/1 var(--f-b);padding:9px 12px;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input[type=number],input[type=text]{font:500 13px var(--f-b);color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:7px 8px;min-width:0}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+canvas#arena{display:block;width:100%;height:auto;border-radius:8px;background:#fff;touch-action:none;border:1px solid var(--line)}
+.strip{display:flex;gap:3px;height:46px;align-items:flex-end;padding:6px;background:var(--sunk);border:1px solid var(--line);border-radius:8px}
+.strip i{flex:1;background:var(--ink);border-radius:2px;min-height:2px}
+.status{font:600 13px var(--f-b);padding:6px 10px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.status.ok{color:var(--ok);border-color:var(--ok)}.status.bad{color:var(--bad);border-color:var(--bad)}.status.run{color:var(--warn);border-color:var(--warn)}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{font:600 13px var(--f-b);border:0;background:none;color:var(--muted);padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+textarea#code{width:100%;min-height:440px;resize:vertical;font:12.5px/1.5 var(--f-m);font-variant-ligatures:none;tab-size:4;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre;overflow:auto}
+pre.out{margin:0;min-height:120px;max-height:260px;overflow:auto;font:12px/1.45 var(--f-m);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.hint{margin:0;color:var(--muted);font-size:12.5px}
+table.cal{border-collapse:collapse;font:12px var(--f-m);font-variant-numeric:tabular-nums}
+table.cal td,table.cal th{border:1px solid var(--line);padding:2px 5px;text-align:right}
+.scroll{overflow-x:auto}
+code{font:12px var(--f-m);background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.api li{margin:2px 0}
+.steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;color:var(--muted);font-size:13px}
+.steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 11px var(--f-b);margin-right:6px}
+.status{font-size:14px;padding:8px 12px}
+.lbl{font-size:12px;color:var(--muted)}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Robot Line Sim</h1>
+  <p>Pick the robot (LineaViper, MOTION 2350 Pro or SPIKE Prime) and its sensors in the Robot tab, write the same code you upload to the real robot, and see if it finishes the track. Drag the robot to place it, drag the yellow dot to turn it.</p>
+</header>
+<div class="grid">
+  <section class="card" aria-label="Arena">
+    <ol class="steps"><li><b>1</b>Pick a track, or upload a picture of yours</li><li><b>2</b>Write your Viper sketch (or use the example)</li><li><b>3</b>Press Run and watch the robot</li></ol>
+    <div class="row">
+      <label class="f" for="track">Track<select id="track"><option value="oval">Practice oval</option><option value="eight">Figure 8 (crossing, hard)</option><option value="sharp">Sharp 90° turns</option><option value="comp">Competition mix</option><option value="blank">Blank mat (draw)</option></select></label>
+      <label class="btn pri" for="mat" title="Upload a photo or picture of a track. The line, the scale and the start are found for you, then your sketch runs.">Upload track</label><input id="mat" class="vh" type="file" accept="image/*">
+      <button class="btn" id="saveTrack" title="Save this track as a picture to share or upload later">Save track</button>
+      <span class="sep"></span>
+      <span class="lbl">Edit track</span>
+      <button class="btn" data-tool="pen" aria-pressed="false" title="Drag on the mat to draw a black line">Draw line</button>
+      <button class="btn" data-tool="erase" aria-pressed="false" title="Drag to erase">Erase</button>
+      <button class="btn" data-tool="start" aria-pressed="false" title="Click the start point, drag the way the robot faces">Set start</button>
+      <button class="btn" data-tool="finish" aria-pressed="false" title="Click where the finish is">Set finish</button>
+      <label class="f" for="brush" title="Real width of the track line. Used to work out the size of uploaded tracks.">Line width mm<input id="brush" type="number" min="5" max="60" value="20" style="width:70px"></label>
+      <label class="f" for="matW" title="Real width of the uploaded mat in mm. 0 = work it out from the line width.">Mat width mm<input id="matW" type="number" min="0" max="8000" value="0" style="width:80px"></label>
+      <label class="f" for="autoAdj" title="Find the mat in a photo, straighten it and cut off the table around it">Auto-adjust<input id="autoAdj" type="checkbox" checked></label>
+    </div>
+    <canvas id="arena" width="1500" height="1000" aria-label="Track mat with the robot"></canvas>
+    <div class="strip" id="strip" aria-label="Sensor readings"></div>
+    <div class="row">
+      <button class="btn pri" id="run" title="Run (Ctrl + Enter)">Run sketch</button>
+      <button class="btn" id="stop">Stop</button>
+      <button class="btn" id="reset">Reset</button>
+      <label class="f" for="speed">Playback<select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline">
+      <span class="status" id="status">Ready</span>
+    </div>
+    <p class="hint" id="toolHint">Pick a track, or draw your own: Draw line, then drag on the mat. Set start: click the start point and drag the way the robot faces.</p>
+  </section>
+  <section class="card" aria-label="Sketch and tools">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="code">Sketch</button>
+      <button role="tab" aria-selected="false" data-tab="robot">Robot</button>
+      <button role="tab" aria-selected="false" data-tab="cal">Calibrate</button>
+      <button role="tab" aria-selected="false" data-tab="serial">Serial monitor</button>
+      <button role="tab" aria-selected="false" data-tab="help">Commands</button>
+    </div>
+    <div data-panel="code"><textarea id="code" spellcheck="false" aria-label="Viper sketch"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="resetCode">Load example sketch</button><span class="hint" id="codeHint"></span></div></div>
+    <div data-panel="robot" hidden>
+      <div class="fields">
+        <label class="f" for="bot">Robot<select id="bot"><option value="viper">LineaViper (Viper sketch)</option><option value="pro">MOTION 2350 Pro (Arduino)</option><option value="spike">SPIKE Prime (Pybricks)</option></select></label>
+        <label class="f" for="look" data-bots="viper">Robot look<select id="look"><option value="chassis" selected>MR.D LineaViper X16 chassis</option><option value="simple">Simple</option></select></label>
+        <label class="f" for="nS">Line sensors<select id="nS"><option value="16">16</option></select></label>
+        <label class="f" for="pins" data-bots="pro spike">Sensor pins / ports, left to right<input id="pins" type="text"></label>
+        <label class="f" for="mpins" data-bots="pro spike">Motors: M1A,M1B,M2A,M2B pins / left,right ports<input id="mpins" type="text"></label>
+        <label class="f" for="cam" data-bots="spike">HuskyLens (line tracking)<input id="cam" type="checkbox"></label>
+        <label class="f" for="camPort" data-bots="spike">HuskyLens port<input id="camPort" type="text" value="F"></label>
+        <label class="f" for="pitch">Sensor spacing mm<input id="pitch" type="number" min="4" max="30" step="0.5" value="8"></label>
+        <label class="f" for="ahead">Sensors ahead of wheels mm<input id="ahead" type="number" min="20" max="250" value="124"></label>
+        <label class="f" for="base">Wheel to wheel mm<input id="base" type="number" min="50" max="250" value="101"></label>
+        <label class="f" for="vmax">Top speed at PWM 255, mm/s<input id="vmax" type="number" min="200" max="4000" value="1200"></label>
+        <label class="f" for="tlim">Time limit s<input id="tlim" type="number" min="5" max="300" value="60"></label>
+      </div>
+      <p class="hint" id="robotHint">The MR.D chassis look uses your X16 chassis: wheels 101 mm apart, sensor bar 124 mm ahead of the wheels. Change the numbers to match your build. Sensor 0 is the left end of the bar.</p>
+    </div>
+    <div data-panel="cal" hidden>
+      <p class="hint">Like the real robot: the sim puts the robot on the line and sweeps it left and right, recording the lowest (white) and highest (black) reading of every sensor. Copy the line into your sketch.</p>
+      <div class="row"><button class="btn pri" id="calRun">Run calibration sweep</button><button class="btn" id="calCopy">Copy line</button><button class="btn" id="calIns">Put it in my sketch</button></div>
+      <div class="scroll"><table class="cal" id="calTable"></table></div>
+      <pre class="out" id="calOut">Press "Run calibration sweep".</pre>
+    </div>
+    <div data-panel="serial" hidden><pre class="out" id="serial" style="max-height:520px;min-height:300px"></pre></div>
+    <div data-panel="help" hidden>
+      <div data-bots="viper"><p class="hint">Commands the sim understands (same names as the Linea Viper sketch):</p>
+      <ul class="api">
+        <li><code>robotSetup();</code> start the robot. <code>waitForOK();</code> waits for OK (Run does that here).</li>
+        <li><code>setCalibrationValues(min0..minN, max0..maxN);</code> white and black reading of each sensor.</li>
+        <li><code>trackLineColor(0);</code> 0 = black line on white, 1 = white line on black.</li>
+        <li><code>setTurnSpeedLeft(L, R, x);</code> <code>setTurnSpeedRight(L, R, x);</code> motor speeds the sim uses when the line is lost on that side.</li>
+        <li><code>LineaTrack(speed, Kp, Kd, ms);</code> follow the line with PID for ms milliseconds.</li>
+        <li><code>pidControl(speed, Kp, Kd);</code> one PID step (call it in <code>loop()</code>). <code>PID()</code> also works.</li>
+        <li><code>Motor(left, right);</code> PWM -255..255. <code>Stop();</code> <code>delay(ms);</code> <code>millis();</code></li>
+        <li><code>printSensorValues();</code> raw readings to the Serial monitor (<code>SerialSensor()</code> also works).</li>
+        <li>Sim extras: <code>readLine()</code> line position 0..(N-1)*1000, <code>readSensor(i)</code> calibrated 0..1000, <code>Serial.println()</code>.</li>
+      </ul></div>
+      <div data-bots="pro"><p class="hint">MOTION 2350 Pro, Arduino (Earle Philhower RP2040/RP2350 core). The sim understands:</p><ul class="api">
+        <li><code>digitalRead(pin)</code> line sensor: HIGH (1) on the black line. <code>analogRead(pin)</code> 0..1023, high on black.</li>
+        <li><code>analogWrite(pin, 0..255)</code> on the motor pins (M1A/M1B left motor, M2A/M2B right motor). <code>digitalWrite(pin, HIGH)</code> = full speed.</li>
+        <li><code>delay(ms)</code> <code>millis()</code> <code>Serial.print()</code> <code>Serial.println()</code> <code>constrain()</code> <code>map()</code>. Button GP20 reads LOW (pressed) at the start.</li></ul></div>
+      <div data-bots="spike"><p class="hint">SPIKE Prime, Pybricks Python. The sim understands:</p><ul class="api">
+        <li><code>Motor(Port.A, Direction.COUNTERCLOCKWISE)</code>: <code>run(deg/s)</code> <code>dc(%)</code> <code>stop()</code> <code>angle()</code>. The left motor needs COUNTERCLOCKWISE, like the real robot.</li>
+        <li><code>DriveBase(left, right, wheel_diameter, axle_track)</code>: <code>drive(mm/s, deg/s)</code> <code>straight(mm)</code> <code>turn(deg)</code> <code>stop()</code> <code>distance()</code> <code>angle()</code> <code>settings()</code>.</li>
+        <li><code>ColorSensor(Port.C)</code>: <code>reflection()</code> 0..100 (low on black) <code>color()</code> <code>ambient()</code>.</li>
+        <li><code>HuskyLens(Port.F, 9600, 2)</code> then <code>line_mode()</code>: <code>arrows()</code> gives <code>[(id, x_tail, y_tail, x_head, y_head)]</code> in a 320 × 240 picture. The sim uses its own camera in place of the class.</li>
+        <li><code>wait(ms)</code> <code>StopWatch()</code> <code>print()</code>, <code>if/elif/else</code>, <code>while</code>, <code>for … in range()</code>, <code>def</code>, lists. Not in the sim: other classes, list comprehensions, <code>lambda</code>.</li></ul></div>
+      <p class="hint">The sim copies how the commands behave as closely as it can; exact speeds and PID response on the real robot will differ a little. Tune on the real track too.</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<script type="text/plain" id="huskyClass">@@HUSKYCLASS@@</script>
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EXAMPLE = `#include <LINEAVIPER_X16.h>
+
+void setup() {
+    // Initialize robot
+    robotSetup();
+
+    // Wait for OK button
+    waitForOK();
+
+    delay(500);
+    pinMode(signalPin, INPUT);
+
+    // Set calibration values
+    setCalibrationValues(
+        123, 55, 54, 54, 55, 51, 52, 55, 54, 51, 52, 54, 76, 56, 63, 66,  // Min
+        894, 863, 865, 849, 843, 827, 835, 841, 822, 802, 814, 809, 1006, 814, 841, 832 // Max
+    );
+
+    // Set turn speeds
+    setTurnSpeedLeft(70, 150, 50);
+    setTurnSpeedRight(150, 70, 50);
+
+    trackLineColor(0);
+
+    // Run program
+    Program1();
+}
+
+void loop() {
+    // Calibrate Robot First using SerialSensor(); then use Baud Rate of 115200 to check values
+    // printSensorValues();  // Was: SerialSensor()
+
+    // Test your Line Tracing Code using PID Function. Adjust Kp and Kd depends on your liking.
+    // pidControl(100, 0.08, 0.8);  // Was: PID()
+
+    // Uncomment code below to Stop Motors
+    Stop();
+
+    // Motor(100, 0);
+}
+
+void Program1() {
+      LineaTrack(80, 0.08, 0.5, 15000);
+}
+`;
+const CHASSIS = {"plate":[[[78.6,-69.0],[77.8,-69.6],[77.5,-70.5],[77.8,-71.4],[78.6,-72.0],[79.6,-72.0],[80.4,-71.4],[80.7,-70.5],[80.4,-69.6],[79.6,-69.0]],[[85.1,-69.0],[84.3,-69.6],[84.0,-70.5],[84.3,-71.4],[85.1,-72.0],[86.1,-72.0],[86.9,-71.4],[87.2,-70.5],[86.9,-69.6],[86.1,-69.0]],[[91.6,-69.0],[90.8,-69.6],[90.5,-70.5],[90.8,-71.4],[91.6,-72.0],[92.6,-72.0],[93.4,-71.4],[93.7,-70.5],[93.4,-69.6],[92.6,-69.0]],[[98.1,-69.0],[97.3,-69.6],[97.0,-70.5],[97.3,-71.4],[98.1,-72.0],[99.1,-72.0],[99.9,-71.4],[100.2,-70.5],[99.9,-69.6],[99.1,-69.0]],[[104.6,-69.0],[103.8,-69.6],[103.5,-70.5],[103.8,-71.4],[104.6,-72.0],[105.6,-72.0],[106.4,-71.4],[106.7,-70.5],[106.4,-69.6],[105.6,-69.0]],[[111.1,-69.0],[110.3,-69.6],[110.0,-70.5],[110.3,-71.4],[111.1,-72.0],[112.1,-72.0],[112.9,-71.4],[113.2,-70.5],[112.9,-69.6],[112.1,-69.0]],[[117.6,-69.0],[116.8,-69.6],[116.5,-70.5],[116.8,-71.4],[117.6,-72.0],[118.6,-72.0],[119.4,-71.4],[119.7,-70.5],[119.4,-69.6],[118.6,-69.0]],[[124.1,-69.0],[123.3,-69.6],[123.0,-70.5],[123.3,-71.4],[124.1,-72.0],[125.1,-72.0],[125.9,-71.4],[126.2,-70.5],[125.9,-69.6],[125.1,-69.0]],[[130.6,-69.0],[129.8,-69.6],[129.5,-70.5],[129.8,-71.4],[130.6,-72.0],[131.6,-72.0],[132.4,-71.4],[132.7,-70.5],[132.4,-69.6],[131.6,-69.0]],[[137.1,-69.0],[136.3,-69.6],[136.0,-70.5],[136.3,-71.4],[137.1,-72.0],[138.1,-72.0],[138.9,-71.4],[139.2,-70.5],[138.9,-69.6],[138.1,-69.0]],[[143.6,-69.0],[142.8,-69.6],[142.5,-70.5],[142.8,-71.4],[143.6,-72.0],[144.6,-72.0],[145.4,-71.4],[145.7,-70.5],[145.4,-69.6],[144.6,-69.0]],[[-20.7,-32.9],[-21.5,-33.7],[-21.6,-34.7],[-21.1,-35.7],[-20.2,-36.2],[-19.1,-36.0],[-18.3,-35.3],[-18.2,-34.2],[-18.7,-33.2],[-19.6,-32.7]],[[17.8,-32.7],[16.8,-33.2],[16.3,-34.2],[16.5,-35.3],[17.3,-36.0],[18.3,-36.2],[19.3,-35.7],[19.8,-34.7],[19.6,-33.7],[18.8,-32.9]],[[-14.5,-24.3],[-15.3,-24.9],[-15.6,-25.9],[-15.3,-26.9],[-14.5,-27.5],[-13.5,-27.5],[-12.7,-26.9],[-12.4,-25.9],[-12.7,-24.9],[-13.5,-24.3]],[[13.5,-24.3],[12.7,-24.9],[12.4,-25.9],[12.7,-26.9],[13.5,-27.5],[14.5,-27.5],[15.3,-26.9],[15.6,-25.9],[15.3,-24.9],[14.5,-24.3]],[[-16.5,-20.0],[22.6,-20.0],[22.6,-5.5],[-16.5,-5.5]],[[28.2,-11.8],[27.1,-12.3],[26.6,-13.4],[26.8,-14.7],[27.6,-15.5],[28.9,-15.7],[30.0,-15.2],[30.5,-14.1],[30.3,-12.9],[29.5,-12.0]],[[-16.5,5.5],[22.6,5.5],[22.6,20.0],[-16.5,20.0]],[[28.2,15.6],[27.1,15.1],[26.6,14.0],[26.8,12.7],[27.6,11.9],[28.9,11.7],[30.0,12.2],[30.5,13.3],[30.3,14.5],[29.5,15.4]],[[-14.5,27.5],[-15.3,26.9],[-15.6,25.9],[-15.3,24.9],[-14.5,24.3],[-13.5,24.3],[-12.7,24.9],[-12.4,25.9],[-12.7,26.9],[-13.5,27.5]],[[13.5,27.5],[12.7,26.9],[12.4,25.9],[12.7,24.9],[13.5,24.3],[14.5,24.3],[15.3,24.9],[15.6,25.9],[15.3,26.9],[14.5,27.5]],[[-20.7,36.1],[-21.5,35.3],[-21.6,34.3],[-21.1,33.3],[-20.2,32.8],[-19.1,33.0],[-18.3,33.7],[-18.2,34.8],[-18.7,35.8],[-19.6,36.3]],[[17.8,36.3],[16.8,35.8],[16.3,34.8],[16.5,33.7],[17.3,33.0],[18.3,32.8],[19.3,33.3],[19.8,34.3],[19.6,35.3],[18.8,36.1]],[[78.6,72.0],[77.8,71.4],[77.5,70.5],[77.8,69.6],[78.6,69.0],[79.6,69.0],[80.4,69.6],[80.7,70.5],[80.4,71.4],[79.6,72.0]],[[85.1,72.0],[84.3,71.4],[84.0,70.5],[84.3,69.6],[85.1,69.0],[86.1,69.0],[86.9,69.6],[87.2,70.5],[86.9,71.4],[86.1,72.0]],[[91.6,72.0],[90.8,71.4],[90.5,70.5],[90.8,69.6],[91.6,69.0],[92.6,69.0],[93.4,69.6],[93.7,70.5],[93.4,71.4],[92.6,72.0]],[[98.1,72.0],[97.3,71.4],[97.0,70.5],[97.3,69.6],[98.1,69.0],[99.1,69.0],[99.9,69.6],[100.2,70.5],[99.9,71.4],[99.1,72.0]],[[104.6,72.0],[103.8,71.4],[103.5,70.5],[103.8,69.6],[104.6,69.0],[105.6,69.0],[106.4,69.6],[106.7,70.5],[106.4,71.4],[105.6,72.0]],[[111.1,72.0],[110.3,71.4],[110.0,70.5],[110.3,69.6],[111.1,69.0],[112.1,69.0],[112.9,69.6],[113.2,70.5],[112.9,71.4],[112.1,72.0]],[[117.6,72.0],[116.8,71.4],[116.5,70.5],[116.8,69.6],[117.6,69.0],[118.6,69.0],[119.4,69.6],[119.7,70.5],[119.4,71.4],[118.6,72.0]],[[124.1,72.0],[123.3,71.4],[123.0,70.5],[123.3,69.6],[124.1,69.0],[125.1,69.0],[125.9,69.6],[126.2,70.5],[125.9,71.4],[125.1,72.0]],[[130.6,72.0],[129.8,71.4],[129.5,70.5],[129.8,69.6],[130.6,69.0],[131.6,69.0],[132.4,69.6],[132.7,70.5],[132.4,71.4],[131.6,72.0]],[[137.1,72.0],[136.3,71.4],[136.0,70.5],[136.3,69.6],[137.1,69.0],[138.1,69.0],[138.9,69.6],[139.2,70.5],[138.9,71.4],[138.1,72.0]],[[143.6,72.0],[142.8,71.4],[142.5,70.5],[142.8,69.6],[143.6,69.0],[144.6,69.0],[145.4,69.6],[145.7,70.5],[145.4,71.4],[144.6,72.0]],[[149.1,65.5],[66.4,65.5],[46.1,28.0],[46.1,-28.2],[66.4,-65.5],[149.1,-65.5],[149.1,-75.5],[66.4,-75.5],[21.9,-40.1],[13.8,-40.1],[13.8,-44.8],[-12.2,-44.8],[-12.2,-40.1],[-19.2,-40.1],[-25.5,-32.4],[-25.9,31.6],[-19.7,39.4],[-12.7,39.4],[-12.7,44.8],[13.8,44.8],[13.8,39.2],[21.2,39.2],[66.4,75.5],[149.1,75.5]]],"wing":[[[-19.1,23.8],[-27.9,23.8],[-27.9,1.2],[-19.1,1.2],[-19.1,-1.2],[-27.9,-1.2],[-27.9,-23.8],[-19.1,-23.8],[-19.1,-26.2],[-44.4,-26.2],[-44.4,-24.6],[-43.9,-24.6],[-43.9,24.6],[-44.4,24.6],[-44.4,26.2],[-19.1,26.2]]],"motors":[[[7.8,-31.9],[6.5,-31.9],[6.5,-42.9],[1.5,-42.9],[1.5,-53.7],[-1.5,-53.7],[-1.5,-42.9],[-6.5,-42.9],[-6.5,-31.9],[-7.7,-31.9],[-7.7,-5.2],[7.8,-5.2]],[[1.5,42.9],[6.5,42.9],[6.5,31.9],[7.8,31.9],[7.8,5.2],[-7.7,5.2],[-7.7,31.9],[-6.5,31.9],[-6.5,42.9],[-1.5,42.9],[-1.5,53.7],[1.5,53.7]]],"clamps":[[[-14.7,-24.3],[-15.2,-24.7],[-15.7,-25.9],[-15.2,-27.1],[-14.0,-27.6],[-12.8,-27.1],[-12.3,-25.9],[-12.4,-25.2],[-13.3,-24.3]],[[13.3,-24.3],[12.8,-24.7],[12.3,-25.9],[12.8,-27.1],[14.0,-27.6],[15.2,-27.1],[15.7,-25.9],[15.6,-25.2],[14.7,-24.3]],[[18.0,-31.4],[-18.0,-31.4],[-18.0,-20.4],[18.0,-20.4]],[[-15.2,27.1],[-15.7,25.9],[-15.2,24.7],[-14.0,24.2],[-12.8,24.7],[-12.3,25.9],[-12.8,27.1],[-14.0,27.6]],[[12.8,27.1],[12.3,25.9],[12.8,24.7],[14.0,24.2],[15.2,24.7],[15.7,25.9],[15.2,27.1],[14.0,27.6]],[[18.0,20.4],[-18.0,20.4],[-18.0,31.4],[18.0,31.4]]],"crossbar":[[[120.6,-68.8],[119.7,-69.3],[119.2,-70.2],[119.3,-71.3],[120.1,-72.0],[121.1,-72.2],[122.1,-71.7],[122.5,-70.8],[122.4,-69.7],[121.6,-69.0]],[[127.1,-68.8],[126.2,-69.3],[125.7,-70.2],[125.8,-71.3],[126.6,-72.0],[127.6,-72.2],[128.6,-71.7],[129.0,-70.8],[128.9,-69.7],[128.1,-69.0]],[[123.8,-23.3],[122.9,-23.8],[122.4,-24.7],[122.4,-63.8],[122.9,-64.7],[123.8,-65.2],[124.9,-65.0],[125.6,-64.3],[125.8,-24.7],[125.3,-23.8]],[[123.8,65.2],[122.9,64.7],[122.4,63.8],[122.4,24.7],[122.9,23.8],[123.8,23.3],[124.9,23.5],[125.6,24.2],[125.8,63.8],[125.3,64.7]],[[120.6,72.2],[119.7,71.7],[119.2,70.8],[119.3,69.7],[120.1,69.0],[121.1,68.8],[122.1,69.3],[122.5,70.2],[122.4,71.3],[121.6,72.0]],[[127.1,72.2],[126.2,71.7],[125.7,70.8],[125.8,69.7],[126.6,69.0],[127.6,68.8],[128.6,69.3],[129.0,70.2],[128.9,71.3],[128.1,72.0]],[[132.1,-76.5],[116.1,-76.5],[116.1,76.5],[132.1,76.5]]],"wheels":[[[17.0,-56.7],[-17.0,-56.7],[-17.0,-44.7],[17.0,-44.7]],[[17.0,44.7],[-17.0,44.7],[-17.0,56.7],[17.0,56.7]]],"base":101.4,"ahead":124.1,"wingText":[-35.8,0]};
+const MM_PX = 2;                                     // mat bitmap: 2 mm per pixel
+const mat = document.createElement("canvas"), mctx = mat.getContext("2d", { willReadFrequently: true });
+let MW = 1500, MH = 1000, gray = null;              // mat size mm, grayscale bitmap
+const S = { start: { x: 300, y: 240, th: 0 }, finish: null, tool: null, frames: [], playing: false, idx: 0, raf: 0,
+  cal: null, lastCalLine: "" };
+const cv = $("arena"), cx = cv.getContext("2d");
+
+/* ---------------- tracks ---------------- */
+function newMat(wmm, hmm) {
+  MW = wmm; MH = hmm; mat.width = Math.round(wmm / MM_PX); mat.height = Math.round(hmm / MM_PX);
+  mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, mat.width, mat.height);
+}
+function stroke(draw, wmm) {
+  mctx.save(); mctx.strokeStyle = "#111"; mctx.lineWidth = wmm / MM_PX; mctx.lineCap = "round"; mctx.lineJoin = "round";
+  mctx.beginPath(); draw(mctx); mctx.stroke(); mctx.restore();
+}
+const P = (v) => v / MM_PX;                         // mm -> mat px
+const TRACKS = {
+  oval: () => { newMat(1500, 1000); stroke((c) => { c.moveTo(P(400), P(240)); c.lineTo(P(1100), P(240)); c.arc(P(1100), P(500), P(260), -Math.PI / 2, Math.PI / 2);
+      c.lineTo(P(400), P(760)); c.arc(P(400), P(500), P(260), Math.PI / 2, Math.PI * 1.5); }, 20); return { x: 700, y: 240, th: 0 }; },
+  eight: () => { newMat(1500, 1000); stroke((c) => { for (let i = 0; i <= 400; i++) { const t = i / 400 * Math.PI * 2;
+      const x = 750 + 600 * Math.sin(t), y = 500 + 600 * Math.sin(t) * Math.cos(t) * 0.55; i ? c.lineTo(P(x), P(y)) : c.moveTo(P(x), P(y)); } }, 20);
+    return { x: 750, y: 500, th: Math.atan2(0.55, 1) }; },
+  sharp: () => { newMat(1500, 1000); mctx.save(); mctx.lineJoin = "miter"; mctx.restore();
+    const pts = [[240, 200], [1260, 200], [1260, 500], [1040, 500], [1040, 800], [800, 800], [800, 600], [560, 600], [560, 800], [240, 800]];
+    mctx.save(); mctx.strokeStyle = "#111"; mctx.lineWidth = P(20); mctx.lineJoin = "miter"; mctx.beginPath();
+    pts.forEach(([x, y], i) => i ? mctx.lineTo(P(x), P(y)) : mctx.moveTo(P(x), P(y))); mctx.closePath(); mctx.stroke(); mctx.restore();
+    return { x: 600, y: 200, th: 0 }; },
+  comp: () => { newMat(1500, 1000); stroke((c) => { c.moveTo(P(300), P(860)); c.lineTo(P(760), P(860));
+      c.bezierCurveTo(P(940), P(860), P(940), P(600), P(1120), P(600)); c.bezierCurveTo(P(1380), P(600), P(1380), P(140), P(1120), P(140));
+      c.lineTo(P(660), P(140)); c.lineTo(P(660), P(340)); c.lineTo(P(460), P(340)); c.lineTo(P(460), P(140));
+      c.bezierCurveTo(P(160), P(140), P(160), P(400), P(240), P(560)); c.bezierCurveTo(P(300), P(700), P(160), P(860), P(300), P(860)); }, 20);
+    return { x: 420, y: 860, th: 0 }; },
+  blank: () => { newMat(1500, 1000); return { x: 300, y: 500, th: 0 }; },
+};
+function loadTrack(name) { S.start = TRACKS[name](); S.finish = null; refreshGray(); resetRun(); }
+function refreshGray() {
+  const d = mctx.getImageData(0, 0, mat.width, mat.height).data; gray = new Uint8Array(mat.width * mat.height);
+  for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+  let bs = 0, bn = 0; const w = mat.width, h = mat.height;                    // mat colour at the border = what lies off the mat
+  for (let x = 0; x < w; x += 3) { bs += gray[x] + gray[(h - 1) * w + x]; bn += 2; } for (let y = 0; y < h; y += 3) { bs += gray[y * w] + gray[y * w + w - 1]; bn += 2; }
+  S.bgDark = 1 - bs / bn / 255;
+  cv.width = mat.width * 2; cv.height = mat.height * 2; draw();
+}
+function darkAt(xmm, ymm) {                          // 0 white .. 1 black, 3x3 px spot (6 mm)
+  const px = Math.round(xmm / MM_PX), py = Math.round(ymm / MM_PX); let s = 0, n = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = px + dx, y = py + dy;
+    if (x >= 0 && y >= 0 && x < mat.width && y < mat.height) { s += gray[y * mat.width + x]; n++; } }
+  return n ? 1 - s / n / 255 : (S.bgDark || 0);
+}
+
+/* ---------------- robot model + Viper commands ---------------- */
+function cfg() {
+  const n = +$("nS").value, num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; }, bot = $("bot").value;
+  const list = (id) => $(id).value.split(/[\s,;]+/).filter(Boolean).map((q) => q.toUpperCase());
+  return { n, bot, pitch: num("pitch", 8), ahead: num("ahead", 80), base: num("base", 110), vmax: num("vmax", 1200), tlim: num("tlim", 60) * 1000,
+    pins: list("pins"), mpins: list("mpins"), cam: bot === "spike" && $("cam").checked, camPort: $("camPort").value.trim().toUpperCase() };
+}
+function makeSim(c, record) {
+  const R = { x: S.start.x, y: S.start.y, th: S.start.th, vl: 0, vr: 0, pl: 0, pr: 0, t: 0, odo: 0,
+    min: new Array(c.n).fill(50), max: new Array(c.n).fill(950), color: 0, turnL: null, turnR: null, lastErr: 0, lastSide: 0,
+    lostFor: 0, done: null, frames: [], serial: [], calls: 0, lastT: -1, noteLost: false };
+  const sensorPos = (i) => { const off = (i - (c.n - 1) / 2) * c.pitch, fx = Math.cos(R.th), fy = Math.sin(R.th), lx = Math.sin(R.th), ly = -Math.cos(R.th);
+    return [R.x + fx * c.ahead - lx * off, R.y + fy * c.ahead - ly * off]; };       // sensor 0 on the robot's left
+  const raw = () => { const v = []; for (let i = 0; i < c.n; i++) { const [x, y] = sensorPos(i);
+    const wv = 42 + (i * 37) % 34, bv = 812 + (i * 53) % 170;                       // every sensor reads a bit differently
+    v.push(Math.round(wv + darkAt(x, y) * (bv - wv) + (Math.random() - 0.5) * 16)); } return v; };
+  const calib = (rv) => rv.map((r, i) => { let k = (r - R.min[i]) / Math.max(1, R.max[i] - R.min[i]); k = Math.min(1, Math.max(0, k)) * 1000;
+    return R.color ? 1000 - k : k; });
+  function guard() { if (R.t === R.lastT) { if (++R.calls > 300000) throw new Error("Your code keeps reading sensors without moving time forward. Add delay() or a motor command inside the loop."); }
+    else { R.lastT = R.t; R.calls = 0; } }
+  function log(s) { if (R.serial.length < 4000) R.serial.push(s); }
+  function step(ms) {
+    for (let k = 0; k < ms && !R.done; k++) {
+      const a = 1 - Math.exp(-1 / 40);                           // motor lag 40 ms
+      R.vl += (R.pl / 255 * c.vmax - R.vl) * a; R.vr += (R.pr / 255 * c.vmax - R.vr) * a;
+      const v = (R.vl + R.vr) / 2, w = (R.vl - R.vr) / c.base;   // y points down: right wheel faster = turn left
+      R.th += w / 1000; R.x += Math.cos(R.th) * v / 1000; R.y += Math.sin(R.th) * v / 1000; R.odo += Math.abs(v) / 1000; R.sd = (R.sd || 0) + v / 1000; R.dl = (R.dl || 0) + R.vl / 1000; R.dr = (R.dr || 0) + R.vr / 1000; R.t++;
+      if (record && R.t % 10 === 0) R.frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, s: calib(raw()), l: R.pl, r: R.pr });
+      if (R.x < 0 || R.y < 0 || R.x > MW || R.y > MH) R.done = { ok: false, msg: "Robot drove off the mat at " + (R.t / 1000).toFixed(2) + " s" };
+      const fin = S.finish || S.start;
+      if (R.odo > 800 && Math.hypot(R.x - fin.x, R.y - fin.y) < 45) R.done = { ok: true, msg: (S.finish ? "Finished in " : "Lap done in ") + (R.t / 1000).toFixed(2) + " s" };
+      if (R.t >= c.tlim) R.done = { ok: false, msg: "Time limit reached (" + (c.tlim / 1000) + " s)" };
+    }
+    if (R.done) { R.done.__sim = true; throw R.done; }
+  }
+  function readLine() {
+    guard(); const s = calib(raw()); let sum = 0, wsum = 0, seen = false;
+    s.forEach((v, i) => { if (v > 200) seen = true; if (v > 50) { sum += v; wsum += v * i * 1000; } });
+    if (!seen) { R.lostFor++; return R.lastSide < 0 ? 0 : (c.n - 1) * 1000; }
+    R.lostFor = 0; const pos = wsum / sum; R.lastSide = pos < (c.n - 1) * 500 ? -1 : 1; return pos;
+  }
+  function pid(speed, kp, kd) {
+    const pos = readLine(), err = pos - (c.n - 1) * 500;
+    if (R.lostFor > 0 && (R.lastSide < 0 ? R.turnL : R.turnR)) { const t = R.lastSide < 0 ? R.turnL : R.turnR; motor(t[0], t[1]); }
+    else { const corr = kp * err + kd * (err - R.lastErr); motor(speed + corr, speed - corr); }
+    R.lastErr = err; step(2);
+  }
+  function motor(l, r) { R.pl = Math.max(-255, Math.min(255, +l || 0)); R.pr = Math.max(-255, Math.min(255, +r || 0)); }
+  const api = {
+    robotSetup() { motor(0, 0); log("[robot] setup done"); }, waitForOK() { log("[robot] OK pressed"); },
+    setCalibrationValues(...a) { const h = Math.floor(a.length / 2);
+      if (h !== c.n) log("[robot] " + a.length + " calibration values for a " + c.n + "-sensor board: using the first " + Math.min(h, c.n) + " min and max values");
+      for (let i = 0; i < c.n && i < h; i++) { R.min[i] = +a[i]; R.max[i] = +a[h + i]; } },
+    setTurnSpeedLeft(l, r) { R.turnL = [l, r]; }, setTurnSpeedRight(l, r) { R.turnR = [l, r]; },
+    trackLineColor(cc) { R.color = cc ? 1 : 0; },
+    LineaTrack(speed, kp, kd, ms) { const end = R.t + (+ms || 0); while (R.t < end) pid(+speed, +kp, +kd); },
+    pidControl(speed, kp, kd) { pid(+speed, +kp, +kd); }, PID(speed, kp, kd) { pid(+speed, +kp, +kd); },
+    printSensorValues() { guard(); log(raw().join("\t")); step(50); }, SerialSensor() { api.printSensorValues(); },
+    Motor: motor, Stop() { motor(0, 0); }, delay(ms) { step(Math.max(0, Math.round(+ms || 0))); }, delayMicroseconds() {},
+    millis() { return R.t; }, micros() { return R.t * 1000; }, readLine, readSensor(i) { guard(); return calib(raw())[i] || 0; },
+    pinMode() {}, digitalRead() { return 0; }, digitalWrite() {}, analogWrite() {}, analogRead() { return 0; },
+    signalPin: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, HIGH: 1, LOW: 0,
+    Serial: { begin() {}, print(x) { log(String(x)); }, println(x) { log(x === undefined ? "" : String(x)); }, available() { return 0; } },
+    abs: Math.abs, min: Math.min, max: Math.max, sqrt: Math.sqrt, pow: Math.pow, round: Math.round,
+    constrain: (x, a, b) => Math.min(b, Math.max(a, x)), map: (x, a, b, cc, d) => (x - a) * (d - cc) / (b - a) + cc,
+    __tick() { if (++R.ticks > 5e6) throw new Error("A while/for loop runs forever without waiting. Put delay() or a robot command inside it."); },
+  };
+  const extra = BOT_API[c.bot] ? BOT_API[c.bot]({ R, c, api, step, raw, motor, sensorPos, log, guard }) : null;
+  R.ticks = 0;
+  return { R, api, step, raw, calib, motor, sensorPos, extra };
+}
+
+/* ---------------- Viper sketch (Arduino C++) -> JavaScript ---------------- */
+const TYPES = "(?:void|int|long|float|double|bool|boolean|byte|char|short|word|size_t|String|uint8_t|uint16_t|uint32_t|int8_t|int16_t|int32_t)";
+function transpile(src) {
+  let s = src.replace(/^\s*#include.*$/gm, "").replace(/^\s*#define\s+(\w+)\s+(.+)$/gm, "const $1 = $2;");
+  s = s.replace(new RegExp("^[ \\t]*(?:static\\s+|inline\\s+)*(?:unsigned\\s+)?" + TYPES + "\\s+\\w+\\s*\\([^)]*\\)\\s*;", "gm"), "");  // prototypes
+  s = s.replace(new RegExp("^([ \\t]*)(?:static\\s+|inline\\s+)*(?:unsigned\\s+)?" + TYPES + "\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*\\{", "gm"), (m, ind, name, params) => {
+    const ps = params.split(",").map((p) => p.trim()).filter((p) => p && p !== "void").map((p) => p.replace(/=.*$/, "").replace(/[&*\[\]]/g, " ").trim().split(/\s+/).pop());
+    return ind + "function " + name + "(" + ps.join(", ") + ") {";
+  });
+  s = s.replace(new RegExp("\\((?:unsigned\\s+)?" + TYPES + "\\)\\s*", "g"), "");                                             // casts
+  s = s.replace(new RegExp("\\b(?:const\\s+|static\\s+|volatile\\s+|unsigned\\s+|signed\\s+)*" + TYPES + "\\b(?:\\s*\\*)?\\s+(?=[A-Za-z_])", "g"), "let ");
+  s = s.replace(/\b(?:const\s+|static\s+|volatile\s+)*unsigned\s+(?=[A-Za-z_])/g, "let ");
+  s = s.replace(/let\s+(\w+)\s*\[\s*[^\]]*\]\s*=\s*\{([^}]*)\}/g, "let $1 = [$2]").replace(/let\s+(\w+)\s*\[\s*([^\]]+)\]\s*;/g, "let $1 = new Array($2).fill(0);");
+  s = s.replace(/\b(while|for)\s*\(([^{}]*?)\)\s*\{/g, "$1 ($2) { __tick();");
+  return s;
+}
+function compile(src, sim) {
+  const names = Object.keys(sim.api);
+  if (cfg().bot === "spike") { const f = new Function(...names, pyToJs(src)); return { setup: () => f(...names.map((k) => sim.api[k])), loop: null }; }
+  const js = transpile(src);
+  const f = new Function(...names, js + "\n;return {setup: typeof setup === 'function' ? setup : null, loop: typeof loop === 'function' ? loop : null};");
+  return f(...names.map((k) => sim.api[k]));
+}
+
+/* ---------------- robots: LineaViper, MOTION 2350 Pro (Arduino), SPIKE Prime (Pybricks) ---------------- */
+const BOTS = {
+  viper: { n: [4, 8, 16], def: 16, ahead: 124, base: 101, vmax: 1200 },
+  pro: { n: [1, 2, 3, 4, 5, 6, 7, 8], def: 5, pitch: 15, ahead: 80, base: 120, vmax: 600, pins: "26,27,28,0,1,2,3,4", mpins: "8,9,10,11" },
+  spike: { n: [1, 2, 3, 4], def: 2, pitch: 26, ahead: 60, base: 112, vmax: 480, pins: "C,D,E,F", mpins: "A,B" },
+};
+S.codes = {}; S.bot = "viper";
+function botUI(changed) {
+  const b = $("bot").value, B = BOTS[b], sel = $("nS"), cur = +sel.value;
+  sel.innerHTML = B.n.map((n) => '<option value="' + n + '">' + (b === "viper" ? "Linea Viper X" + n : n + " sensor" + (n > 1 ? "s" : "")) + "</option>").join("");
+  sel.value = String(!changed && B.n.includes(cur) ? cur : B.def);
+  if (changed) {
+    $("pitch").value = b === "viper" ? { 4: 16, 8: 12, 16: 8 }[sel.value] : B.pitch; $("ahead").value = B.ahead; $("base").value = B.base; $("vmax").value = B.vmax;
+    if (B.pins) { $("pins").value = B.pins.split(",").slice(0, +sel.value).join(","); $("mpins").value = B.mpins; }
+    if (b !== "viper") $("look").value = "simple";
+  }
+  document.querySelectorAll("[data-bots]").forEach((el) => { el.hidden = !el.dataset.bots.split(" ").includes(b); });
+  $("codeHint").innerHTML = { viper: "Same code as the real robot. <code>#include &lt;LINEAVIPER_X16.h&gt;</code> is fine here.",
+    pro: "Arduino sketch for the MOTION 2350 Pro: <code>setup()</code> and <code>loop()</code>, sensor and motor pins from the Robot tab.",
+    spike: "Pybricks program for SPIKE Prime, same as on code.pybricks.com. Load example makes one for your sensors." }[b];
+  $("robotHint").textContent = { viper: "The MR.D chassis look uses your X16 chassis: wheels 101 mm apart, sensor bar 124 mm ahead of the wheels. Sensor 0 is the left end of the bar.",
+    pro: "Sensor pins are listed left to right (digital IR modules: HIGH on black). Motors: M1 = left, M2 = right.",
+    spike: "Colour sensor ports left to right, motor ports left,right. Tick HuskyLens for camera line tracking." }[b];
+  $("calIns").hidden = b === "pro";
+}
+function liveVals(c) { try { const sim = makeSim(c, false); return sim.calib(sim.raw()); } catch (e) { return new Array(c.n).fill(0); } }
+const BOT_API = {
+  pro({ R, c, api, raw, motor, sensorPos, guard }) {
+    const pw = {}, mp = c.mpins.map(Number), idx = (p) => c.pins.findIndex((q) => +q === +p);
+    const setM = () => { const g = (p) => pw[p] || 0; motor(g(mp[0]) - g(mp[1]), g(mp[2]) - g(mp[3])); };
+    Object.assign(api, {
+      digitalRead(p) { guard(); if (+p === 20 || +p === 21) return R.t < 300 ? 0 : 1; const i = idx(p); if (i < 0) return 0; const [x, y] = sensorPos(i); return darkAt(x, y) > 0.5 ? 1 : 0; },
+      analogRead(p) { guard(); const i = idx(p); return i < 0 ? 0 : Math.max(0, Math.min(1023, raw()[i])); },
+      analogWrite(p, v) { if (mp.includes(+p)) { pw[+p] = Math.max(0, Math.min(255, +v || 0)); setM(); } },
+      digitalWrite(p, v) { if (mp.includes(+p)) { pw[+p] = v ? 255 : 0; setM(); } },
+      analogWriteFreq() {}, analogWriteRange() {}, analogReadResolution() {}, tone() {}, noTone() {}, A0: 26, A1: 27, A2: 28, A3: 29,
+    });
+    return {};
+  },
+  spike({ R, c, api, step, motor, sensorPos, log, guard }) {
+    const dirs = {}, sp = { l: 0, r: 0 }, KW = {}, clearK = () => { for (const k in KW) delete KW[k]; };
+    let drv = { D: 56, A: c.base, ss: 250, tr: 150 }, d0 = 0, a0 = R.th;
+    const apply = () => motor(sp.l / c.vmax * 255, sp.r / c.vmax * 255);
+    const phys = (port, v) => { const side = port === c.mpins[0] ? "l" : port === c.mpins[1] ? "r" : null; if (!side) return;
+      sp[side] = v * (dirs[port] || 1) * (side === "l" ? -1 : 1); apply(); };
+    const refl = (i) => { const [x, y] = sensorPos(i); return Math.round(Math.max(0, Math.min(100, 96 - darkAt(x, y) * 86 - (i % 3) + (Math.random() - 0.5) * 3))); };
+    const pidx = (p) => c.pins.indexOf(String(p).toUpperCase());
+    function Motor(port, dir) { port = String(port).toUpperCase(); dirs[port] = dir === -1 ? -1 : 1;
+      const wheel = () => (port === c.mpins[0] ? -(R.dl || 0) : (R.dr || 0)) * dirs[port];
+      return { _p: port, run(s) { phys(port, (+s || 0) * Math.PI * drv.D / 360); }, dc(d) { phys(port, (+d || 0) / 100 * c.vmax); },
+        stop() { phys(port, 0); }, brake() { phys(port, 0); }, hold() { phys(port, 0); }, angle: () => Math.round(wheel() * 360 / (Math.PI * drv.D)),
+        reset_angle() {}, speed: () => 0, run_time(s, t) { this.run(s); step(+t || 0); this.stop(); }, run_angle(s, a) { this.run(Math.sign(a || 1) * Math.abs(s)); step(Math.abs((+a || 0) / (+s || 1)) * 1000); this.stop(); } };
+    }
+    function DriveBase(l, r, D, A) {
+      drv = { D: +D || 56, A: +A || c.base, ss: 250, tr: 150 };
+      const self = {
+        drive(v, w) { const k = (+w || 0) * Math.PI / 180 * drv.A / 2; phys(l._p, (+v || 0) + k); phys(r._p, (+v || 0) - k); },
+        stop() { phys(l._p, 0); phys(r._p, 0); }, brake() { self.stop(); },
+        straight(mm) { const x0 = R.x, y0 = R.y, t0 = R.th, n = Math.abs(+mm || 0); self.drive(Math.sign(+mm || 0) * drv.ss, 0); let k = 0;
+          while (Math.abs((R.x - x0) * Math.cos(t0) + (R.y - y0) * Math.sin(t0)) < n - drv.ss * 0.03 && k++ < 120000) step(1); self.stop(); step(60); },
+        turn(deg) { const s0 = R.th, tg = Math.abs(+deg || 0) * Math.PI / 180; self.drive(0, Math.sign(+deg || 0) * drv.tr); let k = 0;
+          while (Math.abs(R.th - s0) < tg - drv.tr * Math.PI / 180 * 0.03 && k++ < 120000) step(1); self.stop(); step(60); },
+        settings(ss, sa, tr) { if (KW.straight_speed != null) drv.ss = +KW.straight_speed; else if (ss != null && !("turn_rate" in KW)) drv.ss = +ss;
+          if (KW.turn_rate != null) drv.tr = +KW.turn_rate; clearK(); },
+        distance: () => Math.round((R.sd || 0) - d0), angle: () => Math.round((R.th - a0) * 180 / Math.PI), reset() { d0 = R.sd || 0; a0 = R.th; },
+        use_gyro() {}, done: () => true, state: () => [self.distance(), (R.vl + R.vr) / 2, self.angle(), 0], curve(rad, deg) { self.turn(deg); },
+      };
+      return self;
+    }
+    function ColorSensor(port) { const i = pidx(port); if (i < 0) log("[sim] no colour sensor on port " + port + " in the Robot tab: it reads white");
+      const v = () => { guard(); return i < 0 ? 96 : refl(i); };
+      return { reflection: v, color() { const q = v(); return q < 30 ? "BLACK" : q > 65 ? "WHITE" : "NONE"; }, ambient: () => 40, hsv() { return { h: 0, s: 0, v: v() }; }, lights: { on() {}, off() {} }, detectable_colors() {} };
+    }
+    function camArrow() {                        // HuskyLens line tracking: the line seen in a 320 x 240 picture ahead of the robot
+      const f = [Math.cos(R.th), Math.sin(R.th)], rt = [-Math.sin(R.th), Math.cos(R.th)], cxm = R.x + f[0] * c.ahead, cym = R.y + f[1] * c.ahead, pts = [];
+      const lineDark = !(S.bgDark > 0.5);
+      for (let v = 5; v < 240; v += 10) for (let u = 5; u < 320; u += 10) {
+        const k = 1 - v / 240, d = 40 + k * 180, hw = 60 + k * 90, lat = (u / 320 - 0.5) * 2 * hw;
+        const dk = darkAt(cxm + f[0] * d + rt[0] * lat, cym + f[1] * d + rt[1] * lat);
+        if ((dk > 0.5) === lineDark) pts.push([u, v]);
+      }
+      if (pts.length < 5) return null;
+      let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length;
+      let sxx = 0, syy = 0, sxy = 0; for (const [u, v] of pts) { sxx += (u - mx) ** 2; syy += (v - my) ** 2; sxy += (u - mx) * (v - my); }
+      const a = 0.5 * Math.atan2(2 * sxy, sxx - syy), du = Math.cos(a), dv = Math.sin(a);
+      let lo = Infinity, hi = -Infinity; for (const [u, v] of pts) { const t = (u - mx) * du + (v - my) * dv; lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      let A = [mx + du * lo, my + dv * lo], B = [mx + du * hi, my + dv * hi]; if (A[1] < B[1]) { const q = A; A = B; B = q; }
+      return [A[0], A[1], B[0], B[1]].map(Math.round);
+    }
+    function HuskyLens(port) { if (!c.cam) log("[sim] tick HuskyLens in the Robot tab to put a camera on the robot");
+      return { ok: !!c.cam, baud: 9600, knock: () => true, line_mode: () => true, color_mode: () => true, cmd: () => 0x2E,
+        arrows() { guard(); step(12); const a = c.cam ? camArrow() : null; return a ? [[1, ...a]] : []; }, blocks() { step(12); return []; } };
+    }
+    const hub = () => ({ display: { text() {}, number() {}, icon() {}, char() {}, off() {}, pixel() {}, orientation() {} }, light: { on() {}, off() {}, blink() {}, animate() {} },
+      speaker: { beep() {}, play_notes() {}, volume() {} }, buttons: { pressed: () => new Set() }, system: { set_stop_button() {}, storage: () => new Uint8Array(0) },
+      imu: { heading: () => (R.th - S.start.th) * 180 / Math.PI, reset_heading() {}, ready: () => true, tilt: () => [0, 0], angular_velocity: () => [0, 0, 0], acceleration: () => [0, 0, 0] },
+      battery: { voltage: () => 8000, current: () => 100 } });
+    const pyStr = (v) => v === true ? "True" : v === false ? "False" : v == null ? "None" : Array.isArray(v) ? "[" + v.map(pyStr).join(", ") + "]" : typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 1e6) / 1e6) : String(v);
+    const names = (keys) => Object.fromEntries(keys.split(" ").map((k) => [k, k]));
+    const um = Object.assign({}, Math, { pi: Math.PI, e: Math.E, fabs: Math.abs, copysign: (a, b) => Math.abs(a) * Math.sign(b || 1), radians: (d) => d * Math.PI / 180, degrees: (r) => r * 180 / Math.PI });
+    Object.assign(api, {
+      Port: names("A B C D E F"), Direction: { CLOCKWISE: 1, COUNTERCLOCKWISE: -1 }, Color: names("BLACK WHITE RED GREEN BLUE YELLOW CYAN MAGENTA ORANGE VIOLET GRAY NONE"),
+      Button: names("LEFT RIGHT CENTER BLUETOOTH"), Stop: names("COAST BRAKE HOLD"), Icon: new Proxy({}, { get: (o, k) => k }), Side: names("TOP BOTTOM LEFT RIGHT FRONT BACK"), Axis: names("X Y Z"),
+      PrimeHub: hub, InventorHub: hub, EssentialHub: hub, Motor, DriveBase, GyroDriveBase: DriveBase, ColorSensor, HuskyLens, UARTDevice() { return {}; },
+      UltrasonicSensor() { return { distance: () => 2000, lights: { on() {}, off() {} } }; }, ForceSensor() { return { pressed: () => false, force: () => 0, touched: () => false }; },
+      wait(ms) { step(Math.max(0, Math.round(+ms || 0))); }, StopWatch() { let t0 = R.t, ps = null; return { time: () => (ps ?? R.t) - t0, reset() { t0 = R.t; }, pause() { ps = R.t; }, resume() { if (ps != null) { t0 += R.t - ps; ps = null; } } }; },
+      print(...a) { log(a.map(pyStr).join(" ")); clearK(); }, len: (x) => (x && x.length != null ? x.length : x instanceof Set ? x.size : Object.keys(x || {}).length),
+      range(a, b, st) { if (b === undefined) { b = a; a = 0; } st = st || 1; const o = []; for (let i = a; st > 0 ? i < b : i > b; i += st) { o.push(i); if (o.length > 1e6) break; } return o; },
+      enumerate: (x) => [...x].map((v, i) => [i, v]), abs: Math.abs, sum: (x) => [...x].reduce((p, q) => p + q, 0),
+      min: (...a) => (a.length === 1 ? Math.min(...a[0]) : Math.min(...a)), max: (...a) => (a.length === 1 ? Math.max(...a[0]) : Math.max(...a)),
+      round: (x, n) => (n ? Math.round(x * 10 ** n) / 10 ** n : Math.round(x)), int: (x) => Math.trunc(+x), float: (x) => +x, str: pyStr, bool: (x) => __t(x), list: (x) => (x ? [...x] : []),
+      umath: um, math: um, __k: KW, __t, __in: (a, b) => (Array.isArray(b) || typeof b === "string" ? b.includes(a) : b instanceof Set ? b.has(a) : a in Object(b)), __it: (x) => (x instanceof Set || Array.isArray(x) || typeof x === "string" ? x : Object.keys(x)),
+    });
+    return { refl };
+  },
+};
+function __t(v) { return Array.isArray(v) || typeof v === "string" ? v.length > 0 : v instanceof Set ? v.size > 0 : !!v; }
+for (const [k, f] of Object.entries({ append(v) { this.push(v); }, insert(i, v) { this.splice(i, 0, v); }, remove(v) { const i = this.indexOf(v); if (i >= 0) this.splice(i, 1); },
+  index(v) { return this.indexOf(v); }, clear() { this.length = 0; }, copy() { return this.slice(); }, count(v) { return this.filter((q) => q === v).length; }, extend(a) { this.push(...a); } }))
+  if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, configurable: true, writable: true });
+for (const [k, f] of Object.entries({ upper() { return this.toUpperCase(); }, lower() { return this.toLowerCase(); }, strip() { return this.trim(); }, join(a) { return [...a].join(this); },
+  startswith(p) { return this.startsWith(p); }, endswith(p) { return this.endsWith(p); } }))
+  if (!String.prototype[k]) Object.defineProperty(String.prototype, k, { value: f, configurable: true, writable: true });
+
+/* ---------------- Pybricks Python -> JavaScript (the parts a robot program uses) ---------------- */
+function pyToJs(src) {
+  const STR = [], mask = (line) => line.replace(/([fFrRbB]?)("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g, (m, p, q) => { STR.push([p.toLowerCase(), q]); return "\u0001" + (STR.length - 1) + "\u0002"; });
+  const depthOf = (t) => { let d = 0; for (const ch of t) { if ("([{".includes(ch)) d++; else if (")]}".includes(ch)) d--; } return d; };
+  const L = []; let skip = -1, buf = null, bufInd = 0, depth = 0;
+  for (const rawLine of src.replace(/\r/g, "").replace(/\t/g, "    ").split("\n")) {
+    const line = mask(rawLine).replace(/#.*$/, ""), t = line.trim(), ind = line.match(/^ */)[0].length;
+    if (buf === null) {
+      if (!t) continue;
+      if (skip >= 0) { if (ind <= skip) skip = -1; else continue; }
+      if (/^class\s+HuskyLens\b/.test(t)) { skip = ind; continue; }
+      buf = t; bufInd = ind; depth = depthOf(t);
+    } else { buf += " " + t; depth += depthOf(t); }
+    if (depth > 0 || /\\$/.test(buf)) { buf = buf.replace(/\\$/, ""); continue; }
+    const hm = buf.match(/^(if|elif|else|while|for|def|try|except|finally|with)\b/);
+    if (hm) {                                     // header with the body on the same line
+      let d = 0, at = -1;
+      for (let i = 0; i < buf.length; i++) { const ch = buf[i]; if ("([{".includes(ch)) d++; else if (")]}".includes(ch)) d--; else if (ch === ":" && d === 0) { at = i; break; } }
+      if (at >= 0 && buf.slice(at + 1).trim()) { L.push([bufInd, buf.slice(0, at + 1)]); L.push([bufInd + 4, buf.slice(at + 1).trim()]); buf = null; continue; }
+    }
+    L.push([bufInd, buf]); buf = null;
+  }
+  const RESERVED = /\b(new|function|var|this|default|case|switch|typeof|void|let|const|enum|instanceof|do|static|super|extends|export|delete|arguments|eval|catch|throw|debugger|interface|package|private|protected|public|implements|yield|await)\b/g;
+  const expr = (e) => {
+    e = e.replace(RESERVED, "$1_").replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false");
+    e = e.replace(/\bis\s+not\s+None\b/g, "!= null").replace(/\bis\s+None\b/g, "== null").replace(/\bNone\b/g, "null").replace(/\bis\s+not\b/g, "!==").replace(/\bis\b/g, "===");
+    e = e.replace(/([\w.\]\)\u0002]+)\s+not\s+in\s+([\w.]+(?:\([^()]*\))?)/g, "!__in($1, $2)").replace(/([\w.\]\)\u0002]+)\s+in\s+([\w.]+(?:\([^()]*\))?)/g, "__in($1, $2)");
+    e = e.replace(/\band\b/g, "&&").replace(/\bor\b/g, "||").replace(/\bnot\b/g, "!");
+    e = e.replace(/(^|[(,=:]\s*)([^(),=]+?)\s+if\s+([^(),]+?)\s+else\s+([^(),]+?)(?=\s*[),]|$)/g, "$1(($3) ? ($2) : ($4))");
+    e = e.replace(/([\w.\]\)]+)\s*\/\/\s*([\w.]+(?:\([^()]*\))?)/g, "Math.floor($1 / $2)");
+    e = e.replace(/([(,]\s*)([A-Za-z_]\w*)\s*=(?!=)/g, "$1__k.$2=");
+    return e;
+  };
+  const tuple = (e) => { let d = 0; for (const ch of e) { if ("([{".includes(ch)) d++; else if (")]}".includes(ch)) d--; else if (ch === "," && d === 0) return "[" + expr(e) + "]"; } return expr(e); };
+  const ASSIGN = /^([A-Za-z_][\w.]*(?:\[[^\]]*\])*(?:\s*,\s*[A-Za-z_][\w.]*(?:\[[^\]]*\])*)*)\s*(=|\+=|-=|\*=|\/=|\/\/=|%=|\*\*=|&=|\|=|\^=|<<=|>>=)(?!=)\s*(.*)$/;
+  const assigned = (from, to) => {               // names a block assigns (Python makes them local)
+    const set = new Set(), glob = new Set();
+    for (let i = from; i < to; i++) {
+      const t = L[i][1]; let m;
+      if ((m = t.match(/^(?:global|nonlocal)\s+(.*)$/))) m[1].split(",").forEach((n) => glob.add(n.trim()));
+      else if ((m = t.match(/^for\s+(.+?)\s+in\s/))) m[1].split(",").forEach((n) => set.add(n.trim()));
+      else if ((m = t.match(ASSIGN))) m[1].split(",").forEach((n) => { n = n.trim(); if (/^[A-Za-z_]\w*$/.test(n)) set.add(n); });
+    }
+    glob.forEach((n) => set.delete(n));
+    return set;
+  };
+  const out = [], stack = [], blockEnd = (i) => { let j = i + 1; while (j < L.length && L[j][0] > L[i][0]) j++; return j; };
+  const inDef = new Array(L.length).fill(false);
+  for (let i = 0; i < L.length; i++) if (/^def\s/.test(L[i][1])) for (let j = i; j < blockEnd(i); j++) inDef[j] = true;
+  const top = new Set(); { const all = L.map((x, i) => i).filter((i) => !inDef[i]); for (const i of all) assigned(i, i + 1).forEach((n) => top.add(n)); }
+  if (top.size) out.push("let " + [...top].map((n) => n.replace(RESERVED, "$1_")).join(", ") + ";");
+  for (let i = 0; i < L.length; i++) {
+    const [ind, t] = L[i], pad = " ".repeat(ind), clause = /^(elif|else|except|finally)\b/.test(t);
+    while (stack.length && ind <= stack[stack.length - 1]) { if (clause && ind === stack[stack.length - 1]) break; out.push(" ".repeat(stack.pop()) + "}"); }
+    if (clause && stack.length && stack[stack.length - 1] === ind) stack.pop(); else if (clause) throw new Error("'" + t.split(/\W/)[0] + "' without an if/try before it: " + t);
+    let m; const open = (h) => { out.push(pad + h); stack.push(ind); };
+    if ((m = t.match(/^(if|elif|while)\s+(.*):$/))) open((m[1] === "elif" ? "} else if" : m[1]) + " (__t(" + expr(m[2]) + ")) {" + (m[1] === "while" ? " __tick();" : ""));
+    else if (t === "else:") open("} else {");
+    else if ((m = t.match(/^for\s+(.+?)\s+in\s+(.*):$/))) { const v = m[1].includes(",") ? "[" + m[1] + "]" : m[1]; open("for (" + v.replace(RESERVED, "$1_") + " of __it(" + expr(m[2]) + ")) { __tick();"); }
+    else if ((m = t.match(/^def\s+(\w+)\s*\((.*)\)\s*:$/))) {
+      const params = m[2].split(",").map((p) => p.trim()).filter(Boolean).map((p) => p.replace(/^\*(\w+)$/, "...$1").replace(/=/, " = ")), pn = params.map((p) => p.replace(/^\.\.\./, "").split(" ")[0]);
+      const loc = [...assigned(i + 1, blockEnd(i))].filter((n) => !pn.includes(n));
+      open("function " + m[1] + "(" + params.map(expr).join(", ") + ") {" + (loc.length ? " let " + loc.map((n) => n.replace(RESERVED, "$1_")).join(", ") + ";" : ""));
+    }
+    else if (t === "try:") open("try {");
+    else if (/^except\b.*:$/.test(t)) open("} catch (__e) { if (__e && (__e.__sim || __e instanceof RangeError)) throw __e;");
+    else if (t === "finally:") open("} finally {");
+    else if (/^(class|with|lambda|async)\b/.test(t)) throw new Error("The sim does not run '" + t.split(/\W/)[0] + "' (only class HuskyLens is allowed): " + t);
+    else if (/^(import|from)\s/.test(t) || /^(global|nonlocal|del|assert)\b/.test(t)) continue;
+    else if (t === "pass") out.push(pad + ";");
+    else if (/^(break|continue)$/.test(t)) out.push(pad + t + ";");
+    else if ((m = t.match(/^return\b\s*(.*)$/))) out.push(pad + "return" + (m[1] ? " " + tuple(m[1]) : "") + ";");
+    else if (/^raise\b/.test(t)) out.push(pad + "throw new Error(" + JSON.stringify(t) + ");");
+    else if ((m = t.match(ASSIGN))) {
+      const tg = m[1].replace(RESERVED, "$1_"), op = m[2], rhs = m[3];
+      if (tg.includes(",")) out.push(pad + "[" + tg + "] = " + tuple(rhs) + ";");
+      else if (op === "//=") out.push(pad + tg + " = Math.floor(" + tg + " / (" + expr(rhs) + "));");
+      else out.push(pad + tg + " " + op + " " + tuple(rhs) + ";");
+    } else out.push(pad + expr(t) + ";");
+  }
+  while (stack.length) out.push(" ".repeat(stack.pop()) + "}");
+  return out.join("\n").replace(/\u0001(\d+)\u0002/g, (x, i) => {
+    const [p, q] = STR[+i], tri = q.startsWith('"""') || q.startsWith("'''"), body = tri ? q.slice(3, -3) : q.slice(1, -1);
+    if (p.includes("f")) return "`" + body.replace(/`/g, "\\`").replace(/\{([^{}]+)\}/g, (y, e) => { const [ex, fmt] = e.split(":"); const j = expr(ex);
+      return "${" + (fmt && /\.(\d+)f/.test(fmt) ? "(+(" + j + ")).toFixed(" + fmt.match(/\.(\d+)f/)[1] + ")" : j) + "}"; }) + "`";
+    return tri ? JSON.stringify(body) : q;
+  });
+}
+
+/* ---------------- example programs for the robot and sensors in the Robot tab ---------------- */
+function exampleFor() {
+  const c = cfg();
+  if (c.bot === "viper") return EXAMPLE;
+  if (c.bot === "pro") {
+    const p = c.pins.slice(0, c.n), m = c.mpins;
+    return `// Line follower - Cytron MOTION 2350 Pro (Arduino, Earle Philhower RP2040/RP2350 core)
+const int M1A = ${m[0] || 8}, M1B = ${m[1] || 9}, M2A = ${m[2] || 10}, M2B = ${m[3] || 11};   // left motor M1, right motor M2
+const int N = ${c.n};
+const int IR[N] = {${p.join(", ")}};      // IR sensors from left to right (HIGH = black line)
+const int SPEED = 110;
+const float KP = ${c.n > 1 ? 45 : 60}, KD = 160;
+float lastErr = 0;
+
+void motor(int a, int b, int v) {
+  v = constrain(v, -255, 255);
+  if (v >= 0) { analogWrite(a, v); analogWrite(b, 0); } else { analogWrite(a, 0); analogWrite(b, -v); }
+}
+
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i < N; i++) pinMode(IR[i], INPUT);
+  pinMode(20, INPUT_PULLUP);
+  while (digitalRead(20) == HIGH) delay(5);   // press button GP20 to start
+  delay(300);
+}
+
+void loop() {
+  int sum = 0, count = 0;
+  for (int i = 0; i < N; i++) {
+    if (digitalRead(IR[i]) == HIGH) { sum += 2 * i - (N - 1); count++; }
+  }
+  float err;
+  if (count == 0) err = lastErr > 0 ? N : -N;     // line lost: turn back the way it went
+  else err = (float)sum / count;${c.n === 1 ? "\n  if (count == 0) err = 1; else err = -1;         // one sensor: follow the left edge of the line" : ""}
+  float corr = KP * err + KD * (err - lastErr);
+  lastErr = err;
+  motor(M1A, M1B, SPEED + corr);
+  motor(M2A, M2B, SPEED - corr);
+  delay(4);
+}
+`;
+  }
+  const ports = c.pins.slice(0, c.n), L = c.mpins[0] || "A", Rp = c.mpins[1] || "B";
+  const head = `from pybricks.hubs import PrimeHub
+from pybricks.pupdevices import Motor, ColorSensor
+from pybricks.parameters import Port, Direction
+from pybricks.robotics import DriveBase
+from pybricks.tools import wait, StopWatch
+${c.cam ? "from pybricks.iodevices import UARTDevice\n" : ""}
+hub = PrimeHub()
+left = Motor(Port.${L}, Direction.COUNTERCLOCKWISE)
+right = Motor(Port.${Rp})
+robot = DriveBase(left, right, wheel_diameter=56, axle_track=${Math.round(c.base)})
+`;
+  if (c.cam) return head + "\n\n" + $("huskyClass").textContent.trim() + `
+
+
+cam = HuskyLens(Port.${c.camPort || "F"}, 9600, 2)     # power from hub cable pin 2 (LM2596 board)
+print("HuskyLens", "OK" if cam.ok else "not answering")
+cam.line_mode()                         # Line Tracking: learn the line on the camera first
+SPEED = 140                             # mm/s
+KP = 1.1                                # deg/s per pixel the line is off the picture centre
+
+while True:
+    arrows = cam.arrows()
+    if arrows:
+        a = arrows[0]                   # (id, x_tail, y_tail, x_head, y_head)
+        error = (a[1] + a[3]) / 2 - 160
+        robot.drive(SPEED, KP * error)
+    else:
+        robot.drive(60, 0)
+`;
+  if (c.n === 1) return head + `
+sensor = ColorSensor(Port.${ports[0] || "C"})
+BLACK, WHITE = 10, 95                   # reflection on the line and on the mat (Calibrate tab)
+TARGET = (BLACK + WHITE) / 2            # follow the left edge of the line
+SPEED = 120                             # mm/s
+KP = 2.2                                # deg/s per % of reflection
+
+while True:
+    error = sensor.reflection() - TARGET
+    robot.drive(SPEED, KP * error)      # white: turn right onto the line, black: turn left
+    wait(5)
+`;
+  return head + `
+sensors = [${ports.map((p) => "ColorSensor(Port." + p + ")").join(", ")}]   # left to right
+BLACK, WHITE = 10, 95                   # reflection on the line and on the mat (Calibrate tab)
+SPEED = 140                             # mm/s
+KP, KD = 1.6, 6.0                       # steering
+n = len(sensors)
+last = 0
+
+while True:
+    error = 0
+    seen = False
+    for i in range(n):
+        dark = WHITE - sensors[i].reflection()
+        if dark > (WHITE - BLACK) / 2:
+            seen = True
+        error += dark * (2 * i / (n - 1) - 1)    # left sensor -1 ... right sensor +1
+    if not seen:
+        error = 60 if last > 0 else -60          # line lost: keep turning the way it went
+    robot.drive(SPEED, KP * error + KD * (error - last))
+    last = error
+    wait(5)
+`;
+}
+
+/* ---------------- uploaded photo: find the mat, straighten it, cut off the table, fit the robot ---------------- */
+function hull(P) {
+  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function cropMat(im) {
+  const k = Math.min(1, 1400 / Math.max(im.width, im.height)), W = Math.max(8, Math.round(im.width * k)), H = Math.max(8, Math.round(im.height * k));
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+  const thr = otsu(g);
+  for (const bright of [true, false]) {
+    const m = new Uint8Array(W * H); for (let i = 0; i < g.length; i++) m[i] = (g[i] >= thr) === bright ? 1 : 0;
+    const seen = new Uint8Array(W * H), st = new Int32Array(W * H); let best = null, bn = 0;
+    for (let i = 0; i < m.length; i++) {
+      if (!m[i] || seen[i]) continue;
+      let sp = 0, n = 0; const rows = new Map(); st[sp++] = i; seen[i] = 1;
+      while (sp) { const q = st[--sp], xx = q % W, y = (q - xx) / W; n++;
+        const e = rows.get(y); if (!e) rows.set(y, [xx, xx]); else { if (xx < e[0]) e[0] = xx; if (xx > e[1]) e[1] = xx; }
+        if (xx > 0 && m[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; st[sp++] = q - 1; } if (xx < W - 1 && m[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; st[sp++] = q + 1; }
+        if (y > 0 && m[q - W] && !seen[q - W]) { seen[q - W] = 1; st[sp++] = q - W; } if (y < H - 1 && m[q + W] && !seen[q + W]) { seen[q + W] = 1; st[sp++] = q + W; } }
+      if (n > bn) { bn = n; best = rows; }
+    }
+    if (!best || bn < 0.15 * W * H) continue;
+    const pts = []; best.forEach((e, y) => pts.push([e[0], y], [e[1], y]));
+    const hl = hull(pts); let A = 0; for (let i = 0; i < hl.length; i++) { const p = hl[i], q = hl[(i + 1) % hl.length]; A += p[0] * q[1] - q[0] * p[1]; } A = Math.abs(A) / 2;
+    if (bn < 0.55 * A) continue;                    // not a solid mat (a line, or the table)
+    let bestA = Infinity, r = null;
+    for (let i = 0; i < hl.length; i++) {
+      const a = hl[i], b = hl[(i + 1) % hl.length], t = Math.atan2(b[1] - a[1], b[0] - a[0]), cs = Math.cos(t), sn = Math.sin(t);
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const p of hl) { const u = p[0] * cs + p[1] * sn, v = -p[0] * sn + p[1] * cs; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      if ((u1 - u0) * (v1 - v0) < bestA) { bestA = (u1 - u0) * (v1 - v0); r = { t, u0, u1, v0, v1 }; }
+    }
+    let { t, u0, u1, v0, v1 } = r;
+    while (t > Math.PI / 4) { t -= Math.PI / 2; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; }
+    while (t <= -Math.PI / 4) { t += Math.PI / 2; [u0, u1, v0, v1] = [-v1, -v0, u0, u1]; }
+    if (bestA > 0.93 * W * H && Math.abs(t) < 0.01) return c;   // the picture is already just the mat
+    const inset = 0.012 * Math.max(u1 - u0, v1 - v0), ow = Math.round(u1 - u0 - 2 * inset), oh = Math.round(v1 - v0 - 2 * inset);
+    if (ow < 40 || oh < 40) return c;
+    const o = document.createElement("canvas"); o.width = ow; o.height = oh;
+    const ox = o.getContext("2d", { willReadFrequently: true }), cs = Math.cos(t), sn = Math.sin(t);
+    ox.setTransform(cs, -sn, sn, cs, -(u0 + inset), -(v0 + inset)); ox.drawImage(c, 0, 0);
+    S.adj = ": mat found" + (Math.abs(t) > 0.01 ? ", straightened " + (t * 180 / Math.PI).toFixed(1) + "°" : "") + ", table cut off";
+    return o;
+  }
+  return c;
+}
+function fitRobot() {                                 // track too small for the robot: scale it up so the robot fits
+  const c = cfg(), need = 6 * (c.ahead + 60);
+  if (Math.min(MW, MH) >= need) return;
+  const f = need / Math.min(MW, MH), old = mat, nm = document.createElement("canvas"); nm.width = old.width; nm.height = old.height; nm.getContext("2d").drawImage(old, 0, 0);
+  newMat(MW * f, MH * f); mctx.imageSmoothingEnabled = true; mctx.drawImage(nm, 0, 0, mat.width, mat.height);
+  S.start = { x: S.start.x * f, y: S.start.y * f, th: S.start.th }; if (S.finish) S.finish = { x: S.finish.x * f, y: S.finish.y * f };
+  S.adj = (S.adj || "") + ", scaled ×" + f.toFixed(2) + " to fit the robot"; refreshGray();
+}
+
+/* ---------------- run, record, play back ---------------- */
+function runSketch() {
+  stopPlay(); const c = cfg(), sim = makeSim(c, true), out = [];
+  let prog;
+  try { prog = compile($("code").value, sim); } catch (e) { return fail("Sketch error: " + e.message); }
+  if (!prog.setup && !prog.loop) return fail("No setup() or loop() found in the sketch.");
+  const t0 = performance.now(); let idle = 0;
+  try {
+    if (prog.setup) prog.setup();
+    while (prog.loop) {
+      const tb = sim.R.t; prog.loop(); if (sim.R.t === tb) sim.step(1);
+      idle = (sim.R.pl === 0 && sim.R.pr === 0 && Math.abs(sim.R.vl) + Math.abs(sim.R.vr) < 1) ? idle + 1 : 0;
+      if (idle > 1500) throw { ok: false, msg: "Robot stopped at " + (sim.R.t / 1000).toFixed(2) + " s (program ended)", stopped: true };
+      if (performance.now() - t0 > 6000) throw new Error("The simulation took too long. Check for loops that never end.");
+    }
+    throw { ok: false, msg: "Program ended at " + (sim.R.t / 1000).toFixed(2) + " s" };
+  } catch (e) {
+    S.frames = sim.R.frames; $("serial").textContent = sim.R.serial.join("\n") || "(nothing printed)";
+    S.result = e && e.msg ? { msg: e.msg, kind: e.ok ? "ok" : (e.stopped ? "" : "bad") } : { msg: "Error: " + (e && e.message ? e.message : e), kind: "bad" };
+    if (!(e && e.msg)) $("serial").textContent += "\n[error] " + (e && e.message ? e.message : e);
+  }
+  $("scrub").max = Math.max(0, S.frames.length - 1); $("scrub").value = 0; S.idx = 0;
+  if (S.frames.length > 1) play(); else { draw(); setStatus(S.result.msg, S.result.kind); }
+}
+function fail(msg) { setStatus(msg, "bad"); $("serial").textContent = msg; showTab("serial"); }
+function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
+function play() {
+  if (!S.frames.length) { draw(); return; }
+  S.playing = true; let last = performance.now();
+  const tick = (now) => { if (!S.playing) return; const sp = +$("speed").value; S.idx += (now - last) / 10 * sp; last = now;
+    if (S.idx >= S.frames.length - 1) { S.idx = S.frames.length - 1; S.playing = false; }
+    $("scrub").value = Math.floor(S.idx); draw(); if (S.playing) S.raf = requestAnimationFrame(tick); else if (S.result) setStatus(S.result.msg, S.result.kind); };
+  S.raf = requestAnimationFrame(tick);
+}
+function stopPlay() { S.playing = false; cancelAnimationFrame(S.raf); }
+function resetRun() { stopPlay(); S.frames = []; S.idx = 0; $("scrub").max = 0; setStatus("Ready"); draw(); }
+
+/* ---------------- drawing ---------------- */
+function draw() {
+  const k = cv.width / MW; cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingEnabled = true;
+  cx.drawImage(mat, 0, 0, cv.width, cv.height);
+  const fin = S.finish; cx.lineWidth = 3;
+  if (fin) { cx.strokeStyle = "#17803D"; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(fin.x * k, fin.y * k, 45 * k, 0, 7); cx.stroke(); cx.setLineDash([]);
+    cx.fillStyle = "#17803D"; cx.font = "600 " + Math.round(13 * k * 2) + "px Inter, sans-serif"; cx.fillText("FINISH", fin.x * k - 22 * k * 2, fin.y * k - 52 * k); }
+  const c = cfg(), fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null;
+  if (S.frames.length) { cx.strokeStyle = "rgba(212,38,28,.55)"; cx.lineWidth = 2; cx.beginPath();
+    for (let i = 0; i <= Math.floor(S.idx); i += 3) { const f = S.frames[i]; i ? cx.lineTo(f.x * k, f.y * k) : cx.moveTo(f.x * k, f.y * k); } cx.stroke(); }
+  const pose = fr || { x: S.start.x, y: S.start.y, th: S.start.th };
+  const live = fr ? fr.s : liveVals(c);
+  robot(pose, c, k, live);
+  const strip = $("strip"); if (strip.children.length !== c.n) strip.replaceChildren(...Array.from({ length: c.n }, () => document.createElement("i")));
+  const vals = live; [...strip.children].forEach((b, i) => { b.style.height = Math.max(2, vals[i] / 1000 * 34) + "px"; });
+  if (fr) setStatusTime(fr.t);
+}
+function setStatusTime(t) { const el = $("status"); if (S.playing) { el.textContent = "Running " + (t / 1000).toFixed(2) + " s"; el.className = "status run"; } }
+function polyPath(list, dx) { cx.beginPath(); for (const poly of list) { poly.forEach(([x, y], i) => i ? cx.lineTo(x + (dx || 0), y) : cx.moveTo(x + (dx || 0), y)); cx.closePath(); } }
+function robot(p, c, k, vals) {
+  cx.save(); cx.translate(p.x * k, p.y * k); cx.rotate(p.th); cx.scale(k, k);          // local x = forward, local y = robot's right
+  const barW = (c.n - 1) * c.pitch + 10;
+  if (c.bot === "viper" && $("look").value === "chassis") {
+    const dx = c.ahead - CHASSIS.ahead;
+    cx.fillStyle = "#151515"; polyPath(CHASSIS.wheels); cx.fill();
+    cx.fillStyle = "rgba(36,42,50,.93)"; polyPath(CHASSIS.plate); cx.fill("evenodd");
+    cx.fillStyle = "#8d97a3"; polyPath(CHASSIS.motors); cx.fill("evenodd");
+    cx.fillStyle = "#e8b04a"; polyPath(CHASSIS.clamps); cx.fill("evenodd");
+    cx.fillStyle = "#4a5562"; polyPath(CHASSIS.crossbar, dx); cx.fill("evenodd");
+    cx.fillStyle = "#D4261C"; polyPath(CHASSIS.wing); cx.fill("evenodd");
+    cx.save(); cx.translate(CHASSIS.wingText[0], 0); cx.rotate(Math.PI / 2); cx.fillStyle = "#fff"; cx.font = "700 5.5px Inter, sans-serif";
+    cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("MR.D DRACOBOTS", 0, 0); cx.restore();
+  } else {
+    const half = c.base / 2;
+    cx.fillStyle = c.bot === "pro" ? "rgba(196,30,22,.88)" : c.bot === "spike" ? "rgba(236,176,0,.92)" : "rgba(20,26,33,.82)"; cx.fillRect(-45, -half + 8, c.ahead + 20, c.base - 16);
+    if (c.cam) { cx.fillStyle = "rgba(58,174,234,.18)"; cx.beginPath(); cx.moveTo(c.ahead + 40, -60); cx.lineTo(c.ahead + 220, -150); cx.lineTo(c.ahead + 220, 150); cx.lineTo(c.ahead + 40, 60); cx.closePath(); cx.fill();
+      cx.fillStyle = "#111"; cx.fillRect(c.ahead - 22, -20, 18, 40); cx.fillStyle = "#3AAEEA"; cx.beginPath(); cx.arc(c.ahead - 13, 0, 6, 0, 7); cx.fill(); }
+    cx.fillStyle = "#222"; cx.fillRect(-18, -half - 6, 36, 12); cx.fillRect(-18, half - 6, 36, 12);
+  }
+  cx.fillStyle = "#1f6f3d"; cx.fillRect(c.ahead - 5, -barW / 2, 10, barW);                                    // sensor board
+  for (let i = 0; i < c.n; i++) { const off = (i - (c.n - 1) / 2) * c.pitch, v = vals ? vals[i] / 1000 : 0;
+    cx.fillStyle = v > 0.5 ? "#FFD23F" : "#eef1f4"; cx.beginPath(); cx.arc(c.ahead, off, 2.4, 0, 7); cx.fill(); }   // sensor 0 = left
+  if (!S.frames.length) { cx.strokeStyle = "#F2B705"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(c.ahead + 6, 0); cx.lineTo(c.ahead + 34, 0); cx.stroke();
+    cx.fillStyle = "#F2B705"; cx.beginPath(); cx.arc(c.ahead + 34, 0, 8, 0, 7); cx.fill(); }
+  cx.restore();
+}
+
+/* ---------------- calibration sweep ---------------- */
+function calibrate() {
+  const c = cfg(), sim = makeSim(c, false), R = sim.R, mn = new Array(c.n).fill(1e9), mx = new Array(c.n).fill(-1e9);
+  try { for (let t = 0; t < 3000; t++) { const a = Math.sin(t / 3000 * Math.PI * 4) * 0.7;
+      R.th = S.start.th + a; const v = sim.raw(); v.forEach((r, i) => { mn[i] = Math.min(mn[i], r); mx[i] = Math.max(mx[i], r); }); } } catch (e) { /* ignore */ }
+  S.cal = { mn, mx };
+  let line = "setCalibrationValues(\n    " + mn.join(", ") + ",  // Min\n    " + mx.join(", ") + " // Max\n);";
+  if (c.bot === "spike") { const sw = sim.extra.refl, lo = [], hi = []; for (let t = 0; t < 3000; t++) { R.th = S.start.th + Math.sin(t / 3000 * Math.PI * 4) * 0.7; for (let i = 0; i < c.n; i++) { const v = sw(i); lo[i] = Math.min(lo[i] ?? 100, v); hi[i] = Math.max(hi[i] ?? 0, v); } }
+    R.th = S.start.th; const avg = (a) => Math.round(a.reduce((p, q) => p + q, 0) / a.length); line = "BLACK, WHITE = " + avg(lo) + ", " + avg(hi); }
+  if (c.bot === "pro") line = "// analogRead: white about " + Math.round(Math.max(...mn)) + ", black about " + Math.round(Math.min(...mx)) + ". digitalRead is HIGH on black.";
+  S.lastCalLine = line; $("calOut").textContent = line;
+  const rows = ["<tr><th>sensor</th>" + mn.map((_, i) => "<th>" + i + "</th>").join("") + "</tr>", "<tr><th>white (min)</th>" + mn.map((v) => "<td>" + v + "</td>").join("") + "</tr>",
+    "<tr><th>black (max)</th>" + mx.map((v) => "<td>" + v + "</td>").join("") + "</tr>"];
+  $("calTable").innerHTML = rows.join("");
+  const bad = mx.map((v, i) => v - mn[i] < 300 ? i : -1).filter((i) => i >= 0);
+  if (bad.length) $("calOut").textContent += "\n\nSensors " + bad.join(", ") + " never saw the line: put the start on the line and run the sweep again.";
+}
+function insertCal() {
+  if (!S.lastCalLine) calibrate();
+  const ta = $("code"), re = cfg().bot === "spike" ? /^BLACK, WHITE = .*$/m : /setCalibrationValues\s*\([\s\S]*?\);/;
+  if (cfg().bot === "spike") { ta.value = re.test(ta.value) ? ta.value.replace(re, S.lastCalLine) : S.lastCalLine + "\n" + ta.value; save(); showTab("code"); return; }
+  ta.value = re.test(ta.value) ? ta.value.replace(re, S.lastCalLine) : ta.value.replace(/robotSetup\(\);/, "robotSetup();\n    " + S.lastCalLine);
+  save(); showTab("code");
+}
+
+/* ---------------- UI ---------------- */
+function showTab(t) { document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== t; }); }
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+const HINTS = { pen: "Drag on the mat to draw the line.", erase: "Drag to erase.", start: "Click the start point on the line and drag the way the robot faces.", finish: "Click where the finish is. Without a finish, one lap back to the start counts." };
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+  S.tool = S.tool === b.dataset.tool ? null : b.dataset.tool;
+  document.querySelectorAll("[data-tool]").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.tool === S.tool)));
+  $("toolHint").textContent = S.tool ? HINTS[S.tool] : "Pick a track, or draw your own: Draw line, then drag on the mat.";
+}));
+let drag = null, grab = null;
+function robotGrab(e) {                               // drag the robot to move it, drag the yellow dot to turn it
+  const [x, y] = toMM(e), p = S.start, c = cfg(), dx = x - p.x, dy = y - p.y, u = dx * Math.cos(p.th) + dy * Math.sin(p.th), v = -dx * Math.sin(p.th) + dy * Math.cos(p.th);
+  const tol = 14 * MW / cv.getBoundingClientRect().width;
+  if (Math.hypot(u - c.ahead - 34, v) < tol + 6) grab = { rot: true };
+  else if (u > -60 - tol && u < c.ahead + tol && Math.abs(v) < c.base / 2 + 12 + tol) grab = { ox: dx, oy: dy };
+  else return;
+  stopPlay(); S.frames = []; S.idx = 0; cv.setPointerCapture(e.pointerId);
+}
+function robotMove(e) {
+  const [x, y] = toMM(e), p = S.start;
+  if (grab.rot) p.th = Math.atan2(y - p.y, x - p.x); else { p.x = Math.max(0, Math.min(MW, x - grab.ox)); p.y = Math.max(0, Math.min(MH, y - grab.oy)); }
+  draw(); setStatus("Start moved: x " + Math.round(p.x) + " mm, y " + Math.round(p.y) + " mm, heading " + Math.round(p.th * 180 / Math.PI) + "°");
+}
+const toMM = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * MW, (e.clientY - r.top) / r.height * MH]; };
+cv.addEventListener("pointerdown", (e) => { if (!S.tool) { robotGrab(e); return; } cv.setPointerCapture(e.pointerId); const [x, y] = toMM(e); drag = { x, y };
+  if (S.tool === "finish") { S.finish = { x, y }; drag = null; resetRun(); }
+  if (S.tool === "start") { S.start = { x, y, th: S.start.th }; resetRun(); } });
+cv.addEventListener("pointermove", (e) => { if (grab) { robotMove(e); return; } if (!drag) return; const [x, y] = toMM(e);
+  if (S.tool === "pen" || S.tool === "erase") { const w = +$("brush").value || 20;
+    mctx.save(); mctx.strokeStyle = S.tool === "pen" ? "#111" : "#fff"; mctx.lineWidth = (S.tool === "pen" ? w : w * 2.5) / MM_PX; mctx.lineCap = "round";
+    mctx.beginPath(); mctx.moveTo(drag.x / MM_PX, drag.y / MM_PX); mctx.lineTo(x / MM_PX, y / MM_PX); mctx.stroke(); mctx.restore(); drag = { x, y }; draw(); }
+  if (S.tool === "start" && Math.hypot(x - S.start.x, y - S.start.y) > 10) { S.start.th = Math.atan2(y - S.start.y, x - S.start.x); draw(); } });
+cv.addEventListener("pointerup", () => { if (grab) { grab = null; S.lastCalLine = ""; resetRun(); return; } if (drag && (S.tool === "pen" || S.tool === "erase")) refreshGray(); drag = null; });
+$("track").addEventListener("change", (e) => loadTrack(e.target.value));
+$("mat").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadTrackImage(f); e.target.value = ""; });
+function otsu(g) { const h = new Float64Array(256); for (let i = 0; i < g.length; i++) h[g[i]]++; let sum = 0; for (let i = 0; i < 256; i++) sum += i * h[i];
+  let sB = 0, wB = 0, best = -1, thr = 128; for (let t = 0; t < 256; t++) { wB += h[t]; if (!wB) continue; const wF = g.length - wB; if (!wF) break; sB += t * h[t];
+    const d = sB / wB - (sum - sB) / wF, v = wB * wF * d * d; if (v > best) { best = v; thr = t; } } return thr + 1; }
+function loadTrackImage(file) {
+  if (!/^image\//.test(file.type)) { setStatus("That file is not a picture. Use a JPG or PNG of the track.", "bad"); return; }
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => { URL.revokeObjectURL(url); processTrack(im); };
+  im.onerror = () => { URL.revokeObjectURL(url); setStatus("This picture could not be opened. Try a JPG or PNG.", "bad"); };
+  im.src = url;
+}
+function processTrack(im) {                         // picture -> clean black/white mat at real size, start on the line, run
+  S.adj = ""; if ($("autoAdj").checked) im = cropMat(im);
+  const k = Math.min(1, 1400 / Math.max(im.width, im.height)), W = Math.max(8, Math.round(im.width * k)), H = Math.max(8, Math.round(im.height * k));
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(im, 0, 0, W, H); const d = x.getImageData(0, 0, W, H), g = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d.data[j] * 77 + d.data[j + 1] * 150 + d.data[j + 2] * 29) >> 8;
+  const thr = otsu(g); let dark = 0; for (let i = 0; i < g.length; i++) if (g[i] < thr) dark++;
+  const lineDark = dark < g.length / 2, isL = (v) => lineDark ? v < thr : v >= thr;
+  const runs = []; const scan = (n, m, at) => { for (let a = 0; a < n; a += 2) { let r = 0; for (let b = 0; b <= m; b++) { if (b < m && isL(g[at(a, b)])) r++; else { if (r >= 2 && r < m * 0.25) runs.push(r); r = 0; } } } };
+  scan(H, W, (y, xx) => y * W + xx); scan(W, H, (xx, y) => y * W + xx);
+  if (!runs.length) { setStatus("No track line found in this picture. Use a clear top-down picture.", "bad"); return; }
+  runs.sort((p, q) => p - q);
+  const lw = runs[Math.floor(runs.length * 0.35)], lineMM = Math.max(5, +$("brush").value || 20);
+  let mmpx = +$("matW").value > 0 ? +$("matW").value / W : lineMM / lw; const big = Math.max(W, H) * mmpx; if (big > 6000) mmpx *= 6000 / big; if (big < 300) mmpx *= 300 / big;
+  const PAD = 200;                                    // mm of plain mat around the picture
+  newMat(W * mmpx + 2 * PAD, H * mmpx + 2 * PAD); mctx.fillStyle = lineDark ? "#fafafa" : "#111"; mctx.fillRect(0, 0, mat.width, mat.height);
+  const o = x.createImageData(W, H); for (let i = 0, j = 0; i < g.length; i++, j += 4) { const v = isL(g[i]) === lineDark ? 17 : 250; o.data[j] = o.data[j + 1] = o.data[j + 2] = v; o.data[j + 3] = 255; }
+  x.putImageData(o, 0, 0); mctx.imageSmoothingEnabled = true; mctx.drawImage(c, PAD / MM_PX, PAD / MM_PX, W * mmpx / MM_PX, H * mmpx / MM_PX);
+  S.finish = null; refreshGray(); const st = autoStart(lineDark); if (st) S.start = st; fitRobot(); resetRun();
+  $("track").value = "blank";
+  setStatus("Track loaded" + S.adj + " (" + (MW / 1000).toFixed(2) + " × " + (MH / 1000).toFixed(2) + " m). Start placed on the line. Running…" + (lineDark ? "" : " White line: use trackLineColor(1) and calibrate."), "run");
+  setTimeout(runSketch, 350);
+}
+function autoStart(lineDark) {
+  const w = mat.width, h = mat.height, isL = (i) => lineDark ? gray[i] < 128 : gray[i] >= 128;
+  let best = -1, bd = Infinity; const tx = w / 2, ty = h * 0.85;
+  for (let y = 0; y < h; y += 2) for (let xx = 0; xx < w; xx += 2) { const i = y * w + xx; if (isL(i)) { const dd = (xx - tx) ** 2 + (y - ty) ** 2; if (dd < bd) { bd = dd; best = i; } } }
+  if (best < 0) return null;
+  const bx = best % w, by = (best - bx) / w, r = 15; let n = 0, sx = 0, sy = 0; const pts = [];
+  for (let y = Math.max(0, by - r); y < Math.min(h, by + r); y++) for (let xx = Math.max(0, bx - r); xx < Math.min(w, bx + r); xx++) if (isL(y * w + xx)) { pts.push([xx, y]); sx += xx; sy += y; n++; }
+  const mx = sx / n, my = sy / n; let sxx = 0, syy = 0, sxy = 0; for (const [px, py] of pts) { sxx += (px - mx) ** 2; syy += (py - my) ** 2; sxy += (px - mx) * (py - my); }
+  const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), along = (sg) => { let cnt = 0; for (let t = 4; t < 40; t++) { const qx = Math.round(mx + sg * Math.cos(ang) * t), qy = Math.round(my + sg * Math.sin(ang) * t);
+    if (qx >= 0 && qy >= 0 && qx < w && qy < h && isL(qy * w + qx)) cnt++; } return cnt; };
+  const fw = along(1), bw = along(-1), sg = fw > bw ? 1 : fw < bw ? -1 : (Math.sin(ang) <= 0 ? 1 : -1);
+  return { x: mx * MM_PX, y: my * MM_PX, th: Math.atan2(sg * Math.sin(ang), sg * Math.cos(ang)) };
+}
+let downloads = null; const inClaude = !!(window.claude && typeof window.claude.use === "function");
+if (inClaude) window.claude.use("downloads").then((dl) => { downloads = dl; }).catch(() => { downloads = null; });
+$("saveTrack").addEventListener("click", () => mat.toBlob((blob) => {
+  if (!blob) return;
+  if (inClaude) { if (!downloads) { setStatus("Saving files is not available here.", "bad"); return; }
+    downloads.save({ filename: "viper_track.png", data: blob }).then(() => setStatus("Track saved as viper_track.png", "ok")).catch(() => setStatus("Track not saved", "")); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "viper_track.png"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000); setStatus("Track saved as viper_track.png", "ok");
+}, "image/png"));
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runSketch(); } });
+$("look").addEventListener("change", () => { if ($("look").value === "chassis") { $("base").value = Math.round(CHASSIS.base); $("ahead").value = Math.round(CHASSIS.ahead); } save(); resetRun(); });
+$("run").addEventListener("click", runSketch);
+$("stop").addEventListener("click", () => { stopPlay(); setStatus("Paused", ""); });
+$("reset").addEventListener("click", resetRun);
+$("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); if (S.result && S.idx >= S.frames.length - 1) setStatus(S.result.msg, S.result.kind); });
+$("calRun").addEventListener("click", calibrate);
+$("calIns").addEventListener("click", insertCal);
+$("calCopy").addEventListener("click", () => { if (!S.lastCalLine) calibrate(); const t = S.lastCalLine;
+  const sel = () => { const r = document.createRange(); r.selectNodeContents($("calOut")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).catch(sel); else sel(); });
+$("nS").addEventListener("change", () => { const b = $("bot").value;
+  if (b === "viper") $("pitch").value = { 4: 16, 8: 12, 16: 8 }[$("nS").value];
+  else { const want = +$("nS").value, have = $("pins").value.split(/[\s,;]+/).filter(Boolean), pool = BOTS[b].pins.split(",");
+    for (const p of pool) if (have.length < want && !have.includes(p)) have.push(p); $("pins").value = have.slice(0, want).join(","); }
+  S.lastCalLine = ""; save(); resetRun(); });
+$("bot").addEventListener("change", () => { S.codes[S.bot] = $("code").value; S.bot = $("bot").value; botUI(true); $("code").value = S.codes[S.bot] || exampleFor(); S.lastCalLine = ""; save(); resetRun(); });
+["pins", "mpins", "cam", "camPort"].forEach((id) => $(id).addEventListener("change", () => { S.lastCalLine = ""; save(); resetRun(); }));
+["pitch", "ahead", "base", "vmax", "tlim"].forEach((id) => $(id).addEventListener("change", () => { save(); resetRun(); }));
+$("code").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); const t = e.target, a = t.selectionStart;
+  t.value = t.value.slice(0, a) + "    " + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = a + 4; } });
+$("code").addEventListener("input", save);
+$("resetCode").addEventListener("click", () => { $("code").value = exampleFor(); save(); });
+const KEY = "robot-line-sim:v1", OLD_KEY = "linea-viper-sim:v2", FIELDS = ["bot", "look", "nS", "pitch", "ahead", "base", "vmax", "tlim", "pins", "mpins", "camPort", "matW"];
+function save() { try { const o = { codes: Object.assign({}, S.codes, { [S.bot]: $("code").value }), cam: $("cam").checked, autoAdj: $("autoAdj").checked };
+  FIELDS.forEach((k) => { o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* not saved */ } }
+function restore() { let o = null, old = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); old = JSON.parse(localStorage.getItem(OLD_KEY) || "null"); } catch (e) { o = null; }
+  S.codes = (o && o.codes) || {}; if (!S.codes.viper && old && typeof old.code === "string") S.codes.viper = old.code;
+  if (o) { $("bot").value = BOTS[o.bot] ? o.bot : "viper"; botUI(false); FIELDS.forEach((k) => { if (o[k] !== undefined && $(k)) $(k).value = String(o[k]); }); $("cam").checked = !!o.cam; if (o.autoAdj === false) $("autoAdj").checked = false; }
+  else if (old) ["look", "nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (old[k] !== undefined && $(k)) $(k).value = String(old[k]); });
+  S.bot = $("bot").value; botUI(false); if (o && o.nS) $("nS").value = String(o.nS);
+  $("code").value = S.codes[S.bot] || exampleFor(); }
+window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg };
+restore(); loadTrack("oval");
+})();
+</script>

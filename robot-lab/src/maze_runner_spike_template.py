@@ -1,0 +1,448 @@
+# ================================================================
+#  MAZE RUNNER - SPIKE Prime (Pybricks)            made with Dracobots Robot Lab
+#  Maze {{H}} rows x {{W}} columns, start row {{SR}} column {{SC}} facing {{SHN}}, goal: {{GOALTXT}}
+#  RUN_MODE 0 = drive the shortest path from your maze picture (walls checked on the way)
+#  RUN_MODE 1 = search with flood fill, back to start, then speed run (the map stays in the hub)
+#  Ultrasonic sensors: {{SONARTXT}}. A missing side sensor is replaced by turning and looking.
+#  HuskyLens: {{CAMTXT}}
+#  code.pybricks.com -> paste -> Run. Press Y if Pybricks asks about port power.
+#  When it is done: put the robot on the start, RIGHT button = run again, CENTER button = end.
+# ================================================================
+from pybricks.hubs import PrimeHub
+from pybricks.pupdevices import Motor, UltrasonicSensor
+from pybricks.parameters import Port, Direction, Button, Color
+from pybricks.robotics import DriveBase
+from pybricks.tools import wait, StopWatch
+try:
+    from pybricks.iodevices import UARTDevice
+except ImportError:
+    UARTDevice = None
+
+# ---------------- ports ----------------
+LEFT_MOTOR, RIGHT_MOTOR = Port.{{LM}}, Port.{{RM}}
+FRONT_SONAR = Port.{{FE}}
+LEFT_SONAR = {{LE}}             # None = no left sensor
+RIGHT_SONAR = {{RE}}            # None = no right sensor
+CAMERA_PORT = {{HP}}            # None = no HuskyLens
+CAMERA_POWER = {{HPOW}}         # 2 = hub cable pin 2 (LM2596 board), 1 = pin 1, 0 = own battery
+
+# ---------------- maze (from the app) ----------------
+ROWS, COLS = {{H}}, {{W}}
+START = ({{SR}}, {{SC}}, {{SH}})   # row, column, heading 0 up 1 right 2 down 3 left (as in the picture)
+GOALS = [{{GOALS}}]
+APP_PATH = "{{PATH}}"           # N E S W = up right down left in the picture
+APP_MAP = [                     # walls per cell, rows from the top: hex digit = N1 + E2 + S4 + W8
+{{MAPROWS}}
+]
+
+# ---------------- settings ----------------
+RUN_MODE = {{MODE}}             # 0 = drive the app path, 1 = flood-fill search
+CALIBRATE = False               # True = only print the sensor readings
+CELL = {{CELL}}                 # mm, cell centre to cell centre
+WHEEL, AXLE = {{WHEEL}}, {{AXLE}}   # wheel diameter, wheel to wheel (mm)
+SPEED, TURN_RATE = {{VS}}, {{VT}}   # mm/s, deg/s
+WALL_MM = {{WALLMM}}            # reading below this = wall next to this cell
+FRONT_STOP_MM = {{FSTOPMM}}     # front reading when the robot is in the cell centre
+SIDE_MM = {{SIDEMM}}            # side reading when centred between walls
+KP = {{KP}}                     # deg/s of steering per mm off centre
+GOAL_ID, BLOCK_ID = 1, 2        # HuskyLens Color Recognition: learn ID 1 = goal card, ID 2 = obstacle
+GOAL_W, BLOCK_H = 70, 60        # camera picture size (px) that counts as "in this cell"
+
+hub = PrimeHub()
+hub.imu.reset_heading(0)
+robot = DriveBase(Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE), Motor(RIGHT_MOTOR), WHEEL, AXLE)
+robot.settings(straight_speed=SPEED, turn_rate=TURN_RATE)
+try:
+    robot.use_gyro(True)
+except AttributeError:
+    pass
+front = UltrasonicSensor(FRONT_SONAR)
+lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
+rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
+
+
+class HuskyLens:
+    HEAD = b"\x55\xaa\x11"
+    BAUDS = (115200, 9600, 1000000)                            # every HuskyLens "UART Baudrate" setting
+
+    def __init__(self, port, baud, power_pin=0):
+        self.ok, self.baud = False, None
+        try:
+            self.uart = self._open(port, baud, power_pin)
+        except Exception as e:
+            print("HuskyLens port error:", e)
+            return
+        if power_pin:
+            print("power on pin", power_pin, "- HuskyLens screen should light up")
+            wait(2500)                                         # camera boots after the power comes on
+        order = [baud] + [b for b in self.BAUDS if b != baud]
+        for _ in range(6):                                     # camera needs about 3 s to start up
+            for b in order:
+                try:
+                    self.uart.set_baudrate(b)
+                except AttributeError:
+                    self.uart = self._open(port, b, power_pin)
+                if self.cmd(0x2C) == 0x2E:                     # knock -> OK
+                    self.ok, self.baud = True, b
+                    return
+            wait(400)
+
+    def _open(self, port, b, power_pin):
+        try:
+            return UARTDevice(port, b, timeout=50, power_pin=power_pin)    # Pybricks v4: power on pin 1 / 2
+        except TypeError:
+            if power_pin:
+                print("this Pybricks has no power_pin - update it to v4 so the hub can power the camera")
+            return UARTDevice(port, b, timeout=50)
+
+    def _send(self, cmd, data=b""):
+        f = self.HEAD + bytes([len(data), cmd]) + data
+        self.uart.clear()
+        self.uart.write(f + bytes([sum(f) & 0xFF]))
+
+    def _read(self, n, ms=40):
+        buf, t = b"", StopWatch()
+        while len(buf) < n and t.time() < ms:
+            w = self.uart.waiting()
+            if w:
+                buf += self.uart.read(min(w, n - len(buf)))
+            else:
+                wait(1)
+        return buf
+
+    def _frame(self):
+        t, h = StopWatch(), b""
+        while t.time() < 80:
+            b = self._read(1, 10)
+            if not b:
+                continue
+            h = (h + b)[-3:]
+            if h != self.HEAD:
+                continue
+            lc = self._read(2)
+            if len(lc) < 2:
+                return None
+            n, c = lc[0], lc[1]
+            rest = self._read(n + 1)
+            if len(rest) < n + 1 or (sum(self.HEAD) + n + c + sum(rest[:-1])) & 0xFF != rest[-1]:
+                return None
+            return c, rest[:-1]
+        return None
+
+    def cmd(self, c, data=b""):
+        self._send(c, data)
+        r = self._frame()
+        return r[0] if r else None
+
+    def color_mode(self):
+        return self.cmd(0x2D, bytes([4, 0])) == 0x2E              # 4 = Color Recognition
+
+    def blocks(self):
+        """[(id, x, y, w, h)] centre x / y and size in pixels, None = no answer"""
+        self._send(0x21)
+        r = self._frame()
+        if not r or r[0] != 0x29 or len(r[1]) < 2:
+            return None
+        out = []
+        for _ in range(r[1][0] | (r[1][1] << 8)):
+            f = self._frame()
+            if not f or len(f[1]) < 10:
+                break
+            v = [f[1][i] | (f[1][i + 1] << 8) for i in range(0, 10, 2)]
+            out.append((v[4], v[0], v[1], v[2], v[3]))
+        return out
+
+
+class NoCamera:
+    ok = False
+
+
+cam = NoCamera()
+if CAMERA_PORT and UARTDevice:
+    cam = HuskyLens(CAMERA_PORT, 9600, CAMERA_POWER)
+    print("HuskyLens", "OK at %d baud" % cam.baud if cam.ok else "not answering - running without it")
+    if cam.ok:
+        cam.color_mode()
+
+DR, DC = (-1, 0, 1, 0), (0, 1, 0, -1)
+walls = [[0] * COLS for _ in range(ROWS)]   # bit 0 N, 1 E, 2 S, 3 W
+seen = [[False] * COLS for _ in range(ROWS)]
+dist = [[0] * COLS for _ in range(ROWS)]
+goals = list(GOALS)
+r, c, h = START
+
+
+def inside(rr, cc):
+    return 0 <= rr < ROWS and 0 <= cc < COLS
+
+
+def add_wall(rr, cc, d):
+    walls[rr][cc] |= 1 << d
+    nr, nc = rr + DR[d], cc + DC[d]
+    if inside(nr, nc):
+        walls[nr][nc] |= 1 << ((d + 2) % 4)
+
+
+def remove_wall(rr, cc, d):
+    nr, nc = rr + DR[d], cc + DC[d]
+    if not inside(nr, nc):
+        return                                  # outer walls always stay
+    walls[rr][cc] &= ~(1 << d)
+    walls[nr][nc] &= ~(1 << ((d + 2) % 4))
+
+
+def read(s):
+    v = [s.distance() for _ in range(3)]
+    v.sort()
+    return v[1]
+
+
+def look(right_side):
+    """no sensor on that side: turn, read the front sensor, turn back"""
+    robot.turn(90 if right_side else -90)
+    d = read(front)
+    robot.turn(-90 if right_side else 90)
+    return d
+
+
+def forward_cell():
+    """one cell: centre between the walls, stop at a wall ahead. False = blocked, did not move"""
+    if read(front) < FRONT_STOP_MM + 20:
+        return False
+    robot.reset()
+    blocked = False
+    while robot.distance() < CELL - 30:
+        if front.distance() < FRONT_STOP_MM:
+            blocked = True
+            break
+        lv = lsonar.distance() if lsonar else 2000
+        rv = rsonar.distance() if rsonar else 2000
+        e = 0
+        if lv < WALL_MM and rv < WALL_MM:
+            e = (rv - lv) / 2
+        elif lv < WALL_MM:
+            e = SIDE_MM - lv
+        elif rv < WALL_MM:
+            e = rv - SIDE_MM
+        robot.drive(SPEED, max(-60, min(60, KP * e - 2 * heading_error())))
+        wait(10)
+    robot.stop()
+    if not blocked:                             # last 30 mm with the encoders: exact cell length
+        robot.straight(min(CELL - robot.distance(), front.distance() - FRONT_STOP_MM))
+    f = read(front)
+    if f < WALL_MM:                             # wall ahead: move to the right distance from it
+        robot.straight(f - FRONT_STOP_MM)
+    return True
+
+
+def heading_error():
+    """gyro: how far the robot points away from its maze direction (degrees)"""
+    e = (hub.imu.heading() - (h - START[2]) * 90) % 360
+    return e - 360 if e > 180 else e
+
+
+def turn_to(d):
+    """turns to maze direction d with the gyro, which also fixes any drift"""
+    global h
+    h = d
+    e = heading_error()
+    if abs(e) > 1:
+        robot.turn(-e)
+
+
+def outer_walls():
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            walls[rr][cc] = 0
+            seen[rr][cc] = False
+    for i in range(COLS):
+        add_wall(0, i, 0)
+        add_wall(ROWS - 1, i, 2)
+    for i in range(ROWS):
+        add_wall(i, 0, 3)
+        add_wall(i, COLS - 1, 1)
+
+
+def load_app_map():
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            walls[rr][cc] = int(APP_MAP[rr][cc], 16)
+            seen[rr][cc] = True
+
+
+def flood(to_start, known_only):
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            dist[rr][cc] = 9999
+    q = [(START[0], START[1])] if to_start else list(goals)
+    for (rr, cc) in q:
+        dist[rr][cc] = 0
+    i = 0
+    while i < len(q):
+        rr, cc = q[i]
+        i += 1
+        for d in range(4):
+            if walls[rr][cc] & (1 << d):
+                continue
+            nr, nc = rr + DR[d], cc + DC[d]
+            if not inside(nr, nc) or (known_only and not seen[nr][nc]):
+                continue
+            if dist[nr][nc] > dist[rr][cc] + 1:
+                dist[nr][nc] = dist[rr][cc] + 1
+                q.append((nr, nc))
+
+
+def best_dir():
+    """straight, right, left, back: the first way that goes downhill"""
+    best, bd = -1, 9999
+    for k in (0, 1, 3, 2):
+        d = (h + k) % 4
+        if walls[r][c] & (1 << d):
+            continue
+        nr, nc = r + DR[d], c + DC[d]
+        if inside(nr, nc) and dist[nr][nc] < bd:
+            best, bd = d, dist[nr][nc]
+    return best
+
+
+def camera_check():
+    if not cam.ok:
+        return
+    b = cam.blocks()
+    for (i, x, y, w, hh) in (b or []):
+        if i == BLOCK_ID and hh >= BLOCK_H:
+            add_wall(r, c, h)                   # obstacle in the next cell: treat it like a wall
+            print("obstacle ahead of", r, c)
+        if i == GOAL_ID and w >= GOAL_W and (r, c) not in goals:
+            goals.append((r, c))                # goal card on the wall of this cell
+            print("GOAL card at", r, c)
+
+
+def sense():
+    f = read(front)
+    lv = read(lsonar) if lsonar else look(False)
+    rv = read(rsonar) if rsonar else look(True)
+    dl, dr = (h + 3) % 4, (h + 1) % 4
+    for v, d in ((lv, dl), (f, h), (rv, dr)):
+        if v < WALL_MM:
+            add_wall(r, c, d)
+        elif v > WALL_MM + 40:
+            remove_wall(r, c, d)
+    camera_check()
+    seen[r][c] = True
+
+
+def explore(to_start):
+    """map while driving; never gives up"""
+    global r, c
+    steps = 0
+    while True:
+        sense()
+        if (r, c) == (START[0], START[1]) if to_start else (r, c) in goals:
+            return
+        flood(to_start, False)
+        d = best_dir() if dist[r][c] < 9999 else -1
+        if d < 0:
+            outer_walls()
+            sense()
+            flood(to_start, False)
+            d = best_dir()
+            if d < 0:
+                d = (h + 2) % 4
+        turn_to(d)
+        if forward_cell():
+            r, c = r + DR[h], c + DC[h]
+        else:
+            add_wall(r, c, h)
+        steps += 1
+        if steps > ROWS * COLS * 6:
+            outer_walls()
+            steps = 0
+
+
+def speed_run():
+    global r, c
+    flood(False, True)
+    if dist[r][c] >= 9999:
+        flood(False, False)
+    for _ in range(ROWS * COLS * 2):
+        if (r, c) in goals:
+            return
+        d = best_dir()
+        if d < 0:
+            return
+        turn_to(d)
+        if forward_cell():
+            r, c = r + DR[h], c + DC[h]
+        else:
+            add_wall(r, c, h)
+            flood(False, False)
+
+
+def save_map():
+    data = bytes([77, 82, ROWS, COLS]) + bytes(walls[rr][cc] | (16 if seen[rr][cc] else 0) for rr in range(ROWS) for cc in range(COLS))
+    try:
+        hub.system.storage(0, write=data)
+    except Exception:
+        pass
+
+
+def load_map():
+    try:
+        d = hub.system.storage(0, read=4 + ROWS * COLS)
+    except Exception:
+        return False
+    if d[0] != 77 or d[1] != 82 or d[2] != ROWS or d[3] != COLS:
+        return False
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            v = d[4 + rr * COLS + cc]
+            walls[rr][cc], seen[rr][cc] = v & 15, bool(v & 16)
+    return True
+
+
+def main():
+    global r, c, h
+    r, c, h = START
+    outer_walls()
+    hub.light.on(Color.CYAN)
+    if RUN_MODE == 0:                           # drive the path from the picture
+        load_app_map()
+        for ch in APP_PATH:
+            turn_to("NESW".index(ch))
+            if not forward_cell():              # unexpected wall: search from here
+                hub.speaker.beep(300, 300)
+                explore(False)
+                break
+            r, c = r + DR[h], c + DC[h]
+    else:                                       # search, return, speed run
+        if not load_map():
+            explore(False)
+            save_map()
+            hub.speaker.beep(900, 150)
+            explore(True)
+            turn_to(START[2])
+            save_map()
+            wait(1500)
+        speed_run()
+    robot.stop()
+    hub.light.on(Color.GREEN)
+    for f in (900, 900, 1300):
+        hub.speaker.beep(f, 120)
+        wait(60)
+    print("done at row", r, "column", c)
+
+
+if CALIBRATE:
+    while True:
+        print("front", front.distance(), "left", lsonar.distance() if lsonar else "-", "right", rsonar.distance() if rsonar else "-")
+        wait(300)
+
+while True:                                     # never ends by itself: CENTER button ends it
+    main()
+    print("put the robot on the start and press RIGHT to run again. CENTER ends it.")
+    while Button.RIGHT not in hub.buttons.pressed():
+        wait(20)
+    while Button.RIGHT in hub.buttons.pressed():
+        wait(20)
+    wait(500)

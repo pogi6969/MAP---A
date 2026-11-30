@@ -1,0 +1,1804 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>try{if(!window.claude&&window.parent!==window&&window.parent.claude)window.claude=window.parent.claude}catch(e){}</script></head><body>
+<title>Maze Runner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+
+/* Layout: the maze board is the hero (left), robot settings beside it, the generated program full width below. */
+:root{
+  --bg:#EDF1F5; --surface:#FFFFFF; --sunk:#F4F7FA; --ink:#121820; --muted:#556273; --line:#D3DAE3;
+  --accent:#0A76B4; --accent-ink:#FFFFFF; --start:#D69A00; --goal:#C8366F; --warn:#9A4A00; --warn-bg:#FFF3E2;
+  --wall:#121820; --path:#0A76B4;
+  --f-head:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1218; --surface:#151C24; --sunk:#10161D; --ink:#E4E9EF; --muted:#95A3B3; --line:#2A3644;
+  --accent:#3AAEEA; --accent-ink:#04121C; --start:#F2B705; --goal:#F0679C; --warn:#F5B451; --warn-bg:#2A1E0C;
+  --wall:#E4E9EF; --path:#3AAEEA; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1218; --surface:#151C24; --sunk:#10161D; --ink:#E4E9EF; --muted:#95A3B3; --line:#2A3644;
+  --accent:#3AAEEA; --accent-ink:#04121C; --start:#F2B705; --goal:#F0679C; --warn:#F5B451; --warn-bg:#2A1E0C;
+  --wall:#E4E9EF; --path:#3AAEEA; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+.eyebrow{font:600 12px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1{font:700 clamp(30px,4.4vw,44px)/1.04 var(--f-head);margin:0;letter-spacing:-.015em;text-wrap:balance}
+.lede{max-width:68ch;color:var(--muted);margin:12px 0 0}
+h2{font:600 16px/1.2 var(--f-head);margin:0;letter-spacing:.005em;text-wrap:balance}
+h3{font:600 13px/1.2 var(--f-body);margin:0;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:920px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:600 14px/1 var(--f-body);padding:10px 14px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:focus-visible,.seg button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.code:focus-visible,#board:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.modebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--sunk);gap:2px}
+.seg button{font:600 13px/1 var(--f-body);border:0;background:transparent;color:var(--muted);padding:9px 14px;border-radius:7px;cursor:pointer;min-height:36px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.board{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--sunk)}
+#board{display:block;width:100%;height:auto;max-width:100%;touch-action:none;cursor:crosshair}
+.dropzone{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,transparent);border:2px dashed var(--accent);border-radius:10px;font:600 18px var(--f-head);color:var(--ink)}
+.hint{margin:0;color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin:0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:18px;height:4px;border-radius:2px;background:var(--wall)}
+.sw.path{background:var(--path);height:5px}
+.sw.goal{width:12px;height:12px;border-radius:3px;background:color-mix(in srgb,var(--goal) 30%,transparent);border:1.5px solid var(--goal)}
+.sw.start{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid var(--start);border-radius:0;background:none}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);min-width:92px}
+.chip b{font:600 18px/1.1 var(--f-head);font-variant-numeric:tabular-nums}
+.chip span{font-size:12px;color:var(--muted)}
+.chip.bad{border-color:var(--warn);background:var(--warn-bg)}
+.chip.bad b{color:var(--warn)}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font:600 14px var(--f-body);list-style-position:outside}
+details[open] summary{margin-bottom:12px}
+.fields{display:grid;gap:10px 12px}
+.fields.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fields.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:480px){.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);min-width:0}
+.f .u{color:var(--muted);opacity:.8}
+input[type=number],select{font:500 14px var(--f-body);color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.radios{display:flex;flex-direction:column;gap:8px}
+.radio{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--sunk)}
+.radio:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.radio input{margin-top:3px;accent-color:var(--accent)}
+.radio span{font-size:13.5px;color:var(--muted)}
+.radio b{color:var(--ink);display:block;font-size:14px}
+.group{display:flex;flex-direction:column;gap:10px}
+.warns{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.warns li{font-size:13px;color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn);border-radius:8px;padding:8px 10px}
+.code-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.code-head p{margin:4px 0 0;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.code{font:12.5px/1.55 var(--f-mono);font-variant-ligatures:none;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:14px;max-height:460px;overflow:auto;white-space:pre;margin:0;color:var(--ink);tab-size:4}
+.how ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
+.how code{font:12.5px var(--f-mono);background:var(--sunk);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+.how a{color:var(--accent)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));max-width:min(92vw,520px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:20}
+@media (prefers-reduced-motion:no-preference){.toast{transition:opacity .2s}}
+
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctrl input[type=range]{flex:1;min-width:120px}
+.ctrl select{width:auto}
+.status{font:600 13px var(--f-body);padding:8px 12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.status.ok{color:var(--accent);border-color:var(--accent)}
+.status.bad{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.chip.on{border-color:var(--accent)}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Arduino · Cytron MOTION 2350 Pro · SPIKE Prime</p>
+    <h1>Maze Runner</h1>
+    <p class="lede">Upload a picture of your maze. It is straightened, cropped and turned into a maze at real size. Drag the robot anywhere, turn it with the yellow dot, watch its sensors, auto-calibrate, run the simulation, then copy the program for your robot.</p>
+  </header>
+  <div class="grid">
+    <section class="card" aria-label="Maze">
+      <div class="row">
+        <label class="btn primary" for="file">Upload maze picture</label>
+        <input id="file" class="vh" type="file" accept="image/*">
+        <button type="button" class="btn" id="sampleBtn">Sample maze</button>
+        <button type="button" class="btn" id="blankBtn">Blank grid</button>
+        <button type="button" class="btn" id="rotBtn">Rotate 90°</button>
+      </div>
+      <div class="modebar">
+        <h2>Tap to edit · drag the robot</h2>
+        <div class="seg" role="group" aria-label="What a tap changes">
+          <button type="button" data-mode="wall" aria-pressed="true">Walls</button>
+          <button type="button" data-mode="goal" aria-pressed="false">Goal</button>
+        </div>
+      </div>
+      <div class="board" id="drop">
+        <canvas id="board" tabindex="0" aria-label="Maze with the robot"></canvas>
+        <div class="dropzone" id="dropzone" hidden>Drop the maze picture</div>
+      </div>
+      <p class="hint">Tap between two cells to add or remove a wall. Drag the robot to move it, drag the yellow dot to turn it. Where it stands is where it starts.</p>
+      <div class="stats" id="read" aria-live="polite"></div>
+      <div class="ctrl">
+        <button type="button" class="btn primary" id="runBtn">Run simulation</button>
+        <button type="button" class="btn" id="stopBtn">Stop</button>
+        <button type="button" class="btn" id="resetBtn">Reset</button>
+        <select id="pspd" aria-label="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline">
+        <span class="status" id="status">Ready</span>
+      </div>
+      <label class="check"><input id="snap" type="checkbox" checked> Snap the robot to the cell centre</label>
+      <label class="check"><input id="autofit" type="checkbox" checked> Auto-size the maze so the robot fits and can turn</label>
+      <details>
+        <summary>Picture detection</summary>
+        <div class="group">
+          <div class="fields three">
+            <label class="f" for="cols">Columns<input id="cols" type="number" min="2" max="16" value="6"></label>
+            <label class="f" for="rows">Rows<input id="rows" type="number" min="2" max="16" value="6"></label>
+            <label class="f" for="thr"><span>Darkness <output id="thrOut">auto</output></span><input id="thr" type="range" min="10" max="245" value="128"></label>
+          </div>
+          <label class="check"><input id="lightWalls" type="checkbox"> Walls are lighter than the floor</label>
+          <label class="check"><input id="deskew" type="checkbox" checked> Auto-straighten and crop the picture</label>
+          <div class="row"><button type="button" class="btn" id="autoBtn">Detect again (auto)</button></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" aria-label="Robot settings">
+      <div class="group">
+        <h2>Robot</h2>
+        <div class="seg" role="group" aria-label="Robot">
+          <button type="button" data-bot="pro" aria-pressed="true">MOTION 2350 Pro</button>
+          <button type="button" data-bot="spike" aria-pressed="false">SPIKE Prime</button>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Sensors</h3>
+        <label class="check"><input type="checkbox" checked disabled> Front ultrasonic</label>
+        <label class="check"><input id="hasL" type="checkbox" checked> Left ultrasonic</label>
+        <label class="check"><input id="hasR" type="checkbox" checked> Right ultrasonic</label>
+        <label class="check" data-only="spike"><input id="hasCam" type="checkbox"> HuskyLens camera (colour ID 1 = goal card, ID 2 = obstacle)</label>
+        <p class="hint">No side sensor? The robot turns and looks with the front sensor. Slower, still works.</p>
+      </div>
+      <div class="group">
+        <h2>How it runs</h2>
+        <div class="radios" role="radiogroup" aria-label="Run mode">
+          <label class="radio"><input type="radio" name="mode" value="0" checked><span><b>Drive the picture path</b>Shortest path from your maze, checks the walls, searches if something blocks it.</span></label>
+          <label class="radio"><input type="radio" name="mode" value="1"><span><b>Search first</b>Maps the maze with flood fill, drives back to the start, then does a speed run.</span></label>
+        </div>
+      </div>
+      <div class="group"><h3>Maze and robot <span class="u">mm</span></h3><div class="fields three" id="g_m"></div></div>
+      <div class="group"><h3>Speed</h3><div class="fields three" id="g_s"></div></div>
+      <div class="group">
+        <div class="row" style="justify-content:space-between"><h3>Calibration</h3><button type="button" class="btn" id="calBtn">Auto-calibrate</button></div>
+        <div class="fields three" id="g_c"></div>
+        <p class="hint" id="calHint"></p>
+      </div>
+      <details>
+        <summary id="pinTitle">Pins</summary>
+        <div class="group">
+          <div class="fields three" id="g_p"></div>
+          <label class="f" for="hpow" data-only="spike">HuskyLens power<select id="hpow"><option value="2">Hub cable pin 2 (LM2596 board)</option><option value="1">Hub cable pin 1</option><option value="0">Own battery</option></select></label>
+          <p class="hint" data-only="pro">Check the pin labels on your board. HC-SR04 ECHO gives 5 V: use a 3.3 V sensor (RCWL-1601 / HC-SR04P) or a voltage divider.</p>
+        </div>
+      </details>
+      <ul class="warns" id="warns" aria-live="polite"></ul>
+    </section>
+  </div>
+
+  <section class="card" aria-label="Program">
+    <div class="code-head">
+      <div><h2 id="codeTitle">Arduino sketch</h2><p id="codeInfo"></p></div>
+      <div class="row">
+        <button type="button" class="btn primary" id="copyBtn">Copy code</button>
+        <button type="button" class="btn" id="dlBtn">Download</button>
+      </div>
+    </div>
+    <pre class="code" id="code" tabindex="0" aria-label="Generated program"></pre>
+    <div class="how"><h2>Run it</h2><ol id="how"></ol></div>
+  </section>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<script type="text/plain" id="tplPro">// ================================================================
+//  MAZE RUNNER - Arduino for the Cytron MOTION 2350 Pro      made with Dracobots Robot Lab
+//  Maze {{H}} rows x {{W}} columns, start row {{SR}} column {{SC}} facing {{SHN}}, goal: {{GOALTXT}}
+//  RUN_MODE 0 = drive the shortest path from your maze picture (walls checked on the way)
+//  RUN_MODE 1 = search with flood fill (maps the maze with the sensors), back to start, then speed run
+//  Arduino IDE: Boards Manager -> "Raspberry Pi Pico/RP2040/RP2350" by Earle Philhower,
+//               board "Cytron MOTION 2350 Pro" (or "Generic RP2350").
+//  Press button GP20 to start. The buzzer (GP22) beeps at start and at the goal.
+//  Sensors: {{NSONAR}} ultrasonic (HC-SR04 type, 3.3 V version, or a voltage divider on ECHO): {{SONARTXT}}.
+//  A missing side sensor is replaced by turning and looking with the front sensor.
+//  First tune MS_PER_CELL and MS_PER_90 with TEST_MODE 1 and 2.
+// ================================================================
+#include <Arduino.h>
+#include <EEPROM.h>
+
+// ---------------- PINS (check the labels on your board) ----------------
+const int M1A = {{M1A}}, M1B = {{M1B}};          // left motor (M1)
+const int M2A = {{M2A}}, M2B = {{M2B}};          // right motor (M2)
+const int TRIG_F = {{TF}}, ECHO_F = {{EF}};      // front ultrasonic
+const int TRIG_L = {{TL}}, ECHO_L = {{EL}};      // left ultrasonic
+const int TRIG_R = {{TR}}, ECHO_R = {{ER}};      // right ultrasonic
+const bool HAS_L = {{HASL}}, HAS_R = {{HASR}};   // false = that sensor is not fitted
+const int BTN = 20, BUZZER = 22;                 // MOTION 2350 Pro: user button GP20, piezo buzzer GP22
+
+// ---------------- MAZE (from the app) ----------------
+const int ROWS = {{H}}, COLS = {{W}};
+const int START_R = {{SR}}, START_C = {{SC}}, START_H = {{SH}};   // heading 0 up, 1 right, 2 down, 3 left (as in the picture)
+const int NGOALS = {{NG}};
+const int GOAL_RC[NGOALS][2] = { {{GOALS}} };
+const char APP_PATH[] = "{{PATH}}";              // N E S W = up right down left in the picture
+const char* const APP_MAP[ROWS] = {              // walls per cell, rows from the top: hex digit = N1 + E2 + S4 + W8
+{{MAPROWS}}
+};
+
+// ---------------- SETTINGS ----------------
+const int RUN_MODE = {{MODE}};          // 0 = drive the app path, 1 = flood-fill search
+const int TEST_MODE = 0;                // 1 = drive 1 cell (tune MS_PER_CELL), 2 = turn 90 right (tune MS_PER_90), 3 = print sensors
+const int SPEED = {{SPD}};              // PWM 0-255 driving straight
+const int TURN_SPEED = {{TSPD}};        // PWM while turning
+const int MS_PER_CELL = {{MSC}};        // ms to drive one cell at SPEED
+const int MS_PER_90 = {{MS90}};         // ms to turn 90 degrees at TURN_SPEED
+const float WALL_CM = {{WALL}};         // side or front reading below this = wall next to this cell
+const float FRONT_STOP_CM = {{FSTOP}};  // distance to a wall ahead when the robot is in the cell centre
+const float SIDE_CM = {{SIDE}};         // side reading when centred between walls
+const float KP = {{KP}};                // steering per cm off centre
+const float KD = {{KD}};                // steering per cm/s the robot drifts (keeps it straight)
+const int TRIM = {{TRIM}};              // + if the robot drifts left, - if it drifts right
+
+uint8_t walls[ROWS][COLS];              // bit 0 N, 1 E, 2 S, 3 W
+bool seen[ROWS][COLS];
+int dist[ROWS][COLS];
+const int DR[4] = {-1, 0, 1, 0}, DC[4] = {0, 1, 0, -1};
+int r = START_R, c = START_C, h = START_H;
+
+bool inside(int rr, int cc) { return rr >= 0 && cc >= 0 && rr < ROWS && cc < COLS; }
+void addWall(int rr, int cc, int d) {
+  walls[rr][cc] |= 1 << d;
+  int nr = rr + DR[d], nc = cc + DC[d];
+  if (inside(nr, nc)) walls[nr][nc] |= 1 << ((d + 2) % 4);
+}
+void removeWall(int rr, int cc, int d) {
+  int nr = rr + DR[d], nc = cc + DC[d];
+  if (!inside(nr, nc)) return;                   // outer walls always stay
+  walls[rr][cc] &= ~(1 << d);
+  walls[nr][nc] &= ~(1 << ((d + 2) % 4));
+}
+bool isGoal(int rr, int cc) {
+  for (int i = 0; i < NGOALS; i++) if (GOAL_RC[i][0] == rr && GOAL_RC[i][1] == cc) return true;
+  return false;
+}
+
+// ---------------- motors, sensors, sound ----------------
+void motor(int a, int b, int v) {
+  v = constrain(v, -255, 255);
+  if (v >= 0) { analogWrite(a, v); analogWrite(b, 0); } else { analogWrite(a, 0); analogWrite(b, -v); }
+}
+void drive(int left, int right) { motor(M1A, M1B, left); motor(M2A, M2B, right); }
+void stopMotors() { drive(0, 0); }
+float readCm(int trig, int echo) {
+  digitalWrite(trig, LOW); delayMicroseconds(2);
+  digitalWrite(trig, HIGH); delayMicroseconds(10); digitalWrite(trig, LOW);
+  unsigned long us = pulseIn(echo, HIGH, 25000UL);
+  return us ? us / 58.0 : 400.0;                 // 400 = nothing in range
+}
+float median3(int trig, int echo) {
+  float a = readCm(trig, echo), b = readCm(trig, echo), d = readCm(trig, echo);
+  return max(min(a, b), min(max(a, b), d));
+}
+void beep(int ms) { tone(BUZZER, 2200, ms); delay(ms + 30); }
+
+// ---------------- moves ----------------
+bool forwardCell() {                             // one cell: centre between the walls, stop at a wall ahead
+  if (median3(TRIG_F, ECHO_F) < FRONT_STOP_CM + 2) return false;   // blocked: did not move
+  unsigned long t0 = millis(), lt = t0;
+  float le = 0; bool first = true;
+  while (millis() - t0 < (unsigned long)MS_PER_CELL) {
+    float f = readCm(TRIG_F, ECHO_F);
+    if (f < FRONT_STOP_CM) break;
+    float l = HAS_L ? readCm(TRIG_L, ECHO_L) : 400, rr = HAS_R ? readCm(TRIG_R, ECHO_R) : 400, e = 0;
+    if (l < WALL_CM && rr < WALL_CM) e = (rr - l) / 2;               // + = closer to the left wall
+    else if (l < WALL_CM) e = SIDE_CM - l;
+    else if (rr < WALL_CM) e = rr - SIDE_CM;
+    unsigned long now = millis();
+    float de = (first || now == lt) ? 0 : constrain((e - le) * 1000.0 / (now - lt), -5, 5);
+    le = e; lt = now; first = false;
+    int s = (int)(KP * e + KD * de);
+    drive(SPEED + TRIM + s, SPEED - TRIM - s);
+  }
+  stopMotors(); delay(60);
+  float f = median3(TRIG_F, ECHO_F);
+  if (f < WALL_CM) {                             // wall ahead: move to the right distance from it
+    unsigned long t1 = millis();
+    while (millis() - t1 < 900) {
+      f = readCm(TRIG_F, ECHO_F);
+      if (fabs(f - FRONT_STOP_CM) < 0.8) break;
+      int v = f > FRONT_STOP_CM ? 80 : -80;
+      drive(v, v);
+    }
+    stopMotors(); delay(40);
+  }
+  return true;
+}
+void turnRight(int quarters) { drive(TURN_SPEED, -TURN_SPEED); delay(MS_PER_90 * quarters); stopMotors(); delay(80); }
+void turnLeft() { drive(-TURN_SPEED, TURN_SPEED); delay(MS_PER_90); stopMotors(); delay(80); }
+void turnTo(int d) {
+  int diff = (d - h + 4) % 4;
+  if (diff == 1) turnRight(1); else if (diff == 2) turnRight(2); else if (diff == 3) turnLeft();
+  h = d;
+}
+
+// ---------------- map ----------------
+void outerWalls() {
+  memset(walls, 0, sizeof(walls)); memset(seen, 0, sizeof(seen));
+  for (int i = 0; i < COLS; i++) { addWall(0, i, 0); addWall(ROWS - 1, i, 2); }
+  for (int i = 0; i < ROWS; i++) { addWall(i, 0, 3); addWall(i, COLS - 1, 1); }
+}
+void loadAppMap() {
+  for (int rr = 0; rr < ROWS; rr++)
+    for (int cc = 0; cc < COLS; cc++) {
+      char ch = APP_MAP[rr][cc];
+      walls[rr][cc] = (ch >= 'a') ? ch - 'a' + 10 : ch - '0';
+      seen[rr][cc] = true;
+    }
+}
+void flood(bool toStart, bool knownOnly) {
+  static int q[ROWS * COLS];
+  int head = 0, tail = 0;
+  for (int rr = 0; rr < ROWS; rr++) for (int cc = 0; cc < COLS; cc++) dist[rr][cc] = 9999;
+  if (toStart) { dist[START_R][START_C] = 0; q[tail++] = START_R * COLS + START_C; }
+  else for (int i = 0; i < NGOALS; i++) { dist[GOAL_RC[i][0]][GOAL_RC[i][1]] = 0; q[tail++] = GOAL_RC[i][0] * COLS + GOAL_RC[i][1]; }
+  while (head < tail) {
+    int k = q[head++], rr = k / COLS, cc = k % COLS;
+    for (int d = 0; d < 4; d++) {
+      if (walls[rr][cc] & (1 << d)) continue;
+      int nr = rr + DR[d], nc = cc + DC[d];
+      if (!inside(nr, nc) || (knownOnly && !seen[nr][nc])) continue;
+      if (dist[nr][nc] > dist[rr][cc] + 1) { dist[nr][nc] = dist[rr][cc] + 1; q[tail++] = nr * COLS + nc; }
+    }
+  }
+}
+int bestDir() {                                  // straight, right, left, back: first one going downhill
+  const int order[4] = {0, 1, 3, 2};
+  int best = -1, bd = 9999;
+  for (int k = 0; k < 4; k++) {
+    int d = (h + order[k]) % 4;
+    if (walls[r][c] & (1 << d)) continue;
+    int nr = r + DR[d], nc = c + DC[d];
+    if (inside(nr, nc) && dist[nr][nc] < bd) { bd = dist[nr][nc]; best = d; }
+  }
+  return best;
+}
+float look(int quarters) {                       // no side sensor: turn, read the front sensor, turn back
+  if (quarters == 1) turnRight(1); else turnLeft();
+  float d = median3(TRIG_F, ECHO_F);
+  if (quarters == 1) turnLeft(); else turnRight(1);
+  return d;
+}
+void sense() {                                   // read front, left and right in the cell centre
+  float F = median3(TRIG_F, ECHO_F);
+  float L = HAS_L ? median3(TRIG_L, ECHO_L) : look(3);
+  float R = HAS_R ? median3(TRIG_R, ECHO_R) : look(1);
+  int dl = (h + 3) % 4, dr = (h + 1) % 4;
+  if (L < WALL_CM) addWall(r, c, dl); else if (L > WALL_CM + 4) removeWall(r, c, dl);
+  if (F < WALL_CM) addWall(r, c, h);  else if (F > WALL_CM + 4) removeWall(r, c, h);
+  if (R < WALL_CM) addWall(r, c, dr); else if (R > WALL_CM + 4) removeWall(r, c, dr);
+  seen[r][c] = true;
+}
+void explore(bool toStart) {                     // map while driving; never gives up
+  int steps = 0;
+  while (true) {
+    sense();
+    if (toStart ? (r == START_R && c == START_C) : isGoal(r, c)) return;
+    flood(toStart, false);
+    int d = dist[r][c] < 9999 ? bestDir() : -1;
+    if (d < 0) { outerWalls(); sense(); flood(toStart, false); d = bestDir(); if (d < 0) d = (h + 2) % 4; }
+    turnTo(d);
+    if (forwardCell()) { r += DR[h]; c += DC[h]; } else addWall(r, c, h);
+    if (++steps > ROWS * COLS * 6) { outerWalls(); steps = 0; }
+  }
+}
+void speedRun() {
+  flood(false, true);
+  if (dist[r][c] >= 9999) flood(false, false);
+  int guard = 0;
+  while (!isGoal(r, c) && guard++ < ROWS * COLS * 2) {
+    int d = bestDir();
+    if (d < 0) break;
+    turnTo(d);
+    if (forwardCell()) { r += DR[h]; c += DC[h]; } else { addWall(r, c, h); flood(false, false); }
+  }
+}
+void saveMap() {
+  EEPROM.write(0, 'M'); EEPROM.write(1, 'R'); EEPROM.write(2, ROWS); EEPROM.write(3, COLS);
+  for (int rr = 0; rr < ROWS; rr++) for (int cc = 0; cc < COLS; cc++) EEPROM.write(4 + rr * COLS + cc, walls[rr][cc] | (seen[rr][cc] ? 16 : 0));
+  EEPROM.commit();
+}
+bool loadMap() {
+  if (EEPROM.read(0) != 'M' || EEPROM.read(1) != 'R' || EEPROM.read(2) != ROWS || EEPROM.read(3) != COLS) return false;
+  for (int rr = 0; rr < ROWS; rr++) for (int cc = 0; cc < COLS; cc++) {
+    uint8_t v = EEPROM.read(4 + rr * COLS + cc); walls[rr][cc] = v & 15; seen[rr][cc] = v & 16;
+  }
+  return true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  int outs[] = {M1A, M1B, M2A, M2B, TRIG_F, BUZZER};
+  for (int p : outs) pinMode(p, OUTPUT);
+  pinMode(ECHO_F, INPUT);
+  if (HAS_L) { pinMode(TRIG_L, OUTPUT); pinMode(ECHO_L, INPUT); }
+  if (HAS_R) { pinMode(TRIG_R, OUTPUT); pinMode(ECHO_R, INPUT); }
+  pinMode(BTN, INPUT_PULLUP);
+#ifdef ARDUINO_ARCH_RP2040
+  analogWriteFreq(20000);                        // quiet motors
+#endif
+  EEPROM.begin(512);
+  stopMotors(); beep(80);
+  while (digitalRead(BTN) == HIGH) delay(5);     // press GP20 to start
+  delay(600);
+  if (TEST_MODE == 1) { drive(SPEED + TRIM, SPEED - TRIM); delay(MS_PER_CELL); stopMotors(); return; }
+  if (TEST_MODE == 2) { turnRight(1); return; }
+  if (TEST_MODE == 3) return;
+  outerWalls();
+  if (RUN_MODE == 0) {                           // drive the path from the picture
+    loadAppMap();
+    for (int i = 0; APP_PATH[i]; i++) {
+      const char* dirs = "NESW";
+      int d = (int)(strchr(dirs, APP_PATH[i]) - dirs);
+      turnTo(d);
+      if (!forwardCell()) { beep(300); explore(false); break; }   // unexpected wall: search from here
+      r += DR[h]; c += DC[h];
+    }
+  } else {                                       // search, return, speed run (map kept for the next run)
+    if (!loadMap()) {
+      explore(false); saveMap(); beep(150);
+      explore(true); turnTo(START_H); saveMap(); delay(1500);
+    }
+    speedRun();
+  }
+  stopMotors(); beep(120); beep(120); beep(400);
+}
+
+void loop() {
+  if (TEST_MODE == 3) {
+    Serial.print("F "); Serial.print(median3(TRIG_F, ECHO_F));
+    if (HAS_L) { Serial.print("  L "); Serial.print(median3(TRIG_L, ECHO_L)); }
+    if (HAS_R) { Serial.print("  R "); Serial.print(median3(TRIG_R, ECHO_R)); }
+    Serial.println(); delay(200);
+  }
+}
+</script>
+<script type="text/plain" id="tplSpike"># ================================================================
+#  MAZE RUNNER - SPIKE Prime (Pybricks)            made with Dracobots Robot Lab
+#  Maze {{H}} rows x {{W}} columns, start row {{SR}} column {{SC}} facing {{SHN}}, goal: {{GOALTXT}}
+#  RUN_MODE 0 = drive the shortest path from your maze picture (walls checked on the way)
+#  RUN_MODE 1 = search with flood fill, back to start, then speed run (the map stays in the hub)
+#  Ultrasonic sensors: {{SONARTXT}}. A missing side sensor is replaced by turning and looking.
+#  HuskyLens: {{CAMTXT}}
+#  code.pybricks.com -> paste -> Run. Press Y if Pybricks asks about port power.
+#  When it is done: put the robot on the start, RIGHT button = run again, CENTER button = end.
+# ================================================================
+from pybricks.hubs import PrimeHub
+from pybricks.pupdevices import Motor, UltrasonicSensor
+from pybricks.parameters import Port, Direction, Button, Color
+from pybricks.robotics import DriveBase
+from pybricks.tools import wait, StopWatch
+try:
+    from pybricks.iodevices import UARTDevice
+except ImportError:
+    UARTDevice = None
+
+# ---------------- ports ----------------
+LEFT_MOTOR, RIGHT_MOTOR = Port.{{LM}}, Port.{{RM}}
+FRONT_SONAR = Port.{{FE}}
+LEFT_SONAR = {{LE}}             # None = no left sensor
+RIGHT_SONAR = {{RE}}            # None = no right sensor
+CAMERA_PORT = {{HP}}            # None = no HuskyLens
+CAMERA_POWER = {{HPOW}}         # 2 = hub cable pin 2 (LM2596 board), 1 = pin 1, 0 = own battery
+
+# ---------------- maze (from the app) ----------------
+ROWS, COLS = {{H}}, {{W}}
+START = ({{SR}}, {{SC}}, {{SH}})   # row, column, heading 0 up 1 right 2 down 3 left (as in the picture)
+GOALS = [{{GOALS}}]
+APP_PATH = "{{PATH}}"           # N E S W = up right down left in the picture
+APP_MAP = [                     # walls per cell, rows from the top: hex digit = N1 + E2 + S4 + W8
+{{MAPROWS}}
+]
+
+# ---------------- settings ----------------
+RUN_MODE = {{MODE}}             # 0 = drive the app path, 1 = flood-fill search
+CALIBRATE = False               # True = only print the sensor readings
+CELL = {{CELL}}                 # mm, cell centre to cell centre
+WHEEL, AXLE = {{WHEEL}}, {{AXLE}}   # wheel diameter, wheel to wheel (mm)
+SPEED, TURN_RATE = {{VS}}, {{VT}}   # mm/s, deg/s
+WALL_MM = {{WALLMM}}            # reading below this = wall next to this cell
+FRONT_STOP_MM = {{FSTOPMM}}     # front reading when the robot is in the cell centre
+SIDE_MM = {{SIDEMM}}            # side reading when centred between walls
+KP = {{KP}}                     # deg/s of steering per mm off centre
+GOAL_ID, BLOCK_ID = 1, 2        # HuskyLens Color Recognition: learn ID 1 = goal card, ID 2 = obstacle
+GOAL_W, BLOCK_H = 70, 60        # camera picture size (px) that counts as "in this cell"
+
+hub = PrimeHub()
+hub.imu.reset_heading(0)
+robot = DriveBase(Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE), Motor(RIGHT_MOTOR), WHEEL, AXLE)
+robot.settings(straight_speed=SPEED, turn_rate=TURN_RATE)
+try:
+    robot.use_gyro(True)
+except AttributeError:
+    pass
+front = UltrasonicSensor(FRONT_SONAR)
+lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
+rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
+
+
+class HuskyLens:
+    HEAD = b"\x55\xaa\x11"
+    BAUDS = (115200, 9600, 1000000)                            # every HuskyLens "UART Baudrate" setting
+
+    def __init__(self, port, baud, power_pin=0):
+        self.ok, self.baud = False, None
+        try:
+            self.uart = self._open(port, baud, power_pin)
+        except Exception as e:
+            print("HuskyLens port error:", e)
+            return
+        if power_pin:
+            print("power on pin", power_pin, "- HuskyLens screen should light up")
+            wait(2500)                                         # camera boots after the power comes on
+        order = [baud] + [b for b in self.BAUDS if b != baud]
+        for _ in range(6):                                     # camera needs about 3 s to start up
+            for b in order:
+                try:
+                    self.uart.set_baudrate(b)
+                except AttributeError:
+                    self.uart = self._open(port, b, power_pin)
+                if self.cmd(0x2C) == 0x2E:                     # knock -> OK
+                    self.ok, self.baud = True, b
+                    return
+            wait(400)
+
+    def _open(self, port, b, power_pin):
+        try:
+            return UARTDevice(port, b, timeout=50, power_pin=power_pin)    # Pybricks v4: power on pin 1 / 2
+        except TypeError:
+            if power_pin:
+                print("this Pybricks has no power_pin - update it to v4 so the hub can power the camera")
+            return UARTDevice(port, b, timeout=50)
+
+    def _send(self, cmd, data=b""):
+        f = self.HEAD + bytes([len(data), cmd]) + data
+        self.uart.clear()
+        self.uart.write(f + bytes([sum(f) & 0xFF]))
+
+    def _read(self, n, ms=40):
+        buf, t = b"", StopWatch()
+        while len(buf) < n and t.time() < ms:
+            w = self.uart.waiting()
+            if w:
+                buf += self.uart.read(min(w, n - len(buf)))
+            else:
+                wait(1)
+        return buf
+
+    def _frame(self):
+        t, h = StopWatch(), b""
+        while t.time() < 80:
+            b = self._read(1, 10)
+            if not b:
+                continue
+            h = (h + b)[-3:]
+            if h != self.HEAD:
+                continue
+            lc = self._read(2)
+            if len(lc) < 2:
+                return None
+            n, c = lc[0], lc[1]
+            rest = self._read(n + 1)
+            if len(rest) < n + 1 or (sum(self.HEAD) + n + c + sum(rest[:-1])) & 0xFF != rest[-1]:
+                return None
+            return c, rest[:-1]
+        return None
+
+    def cmd(self, c, data=b""):
+        self._send(c, data)
+        r = self._frame()
+        return r[0] if r else None
+
+    def color_mode(self):
+        return self.cmd(0x2D, bytes([4, 0])) == 0x2E              # 4 = Color Recognition
+
+    def blocks(self):
+        """[(id, x, y, w, h)] centre x / y and size in pixels, None = no answer"""
+        self._send(0x21)
+        r = self._frame()
+        if not r or r[0] != 0x29 or len(r[1]) < 2:
+            return None
+        out = []
+        for _ in range(r[1][0] | (r[1][1] << 8)):
+            f = self._frame()
+            if not f or len(f[1]) < 10:
+                break
+            v = [f[1][i] | (f[1][i + 1] << 8) for i in range(0, 10, 2)]
+            out.append((v[4], v[0], v[1], v[2], v[3]))
+        return out
+
+
+class NoCamera:
+    ok = False
+
+
+cam = NoCamera()
+if CAMERA_PORT and UARTDevice:
+    cam = HuskyLens(CAMERA_PORT, 9600, CAMERA_POWER)
+    print("HuskyLens", "OK at %d baud" % cam.baud if cam.ok else "not answering - running without it")
+    if cam.ok:
+        cam.color_mode()
+
+DR, DC = (-1, 0, 1, 0), (0, 1, 0, -1)
+walls = [[0] * COLS for _ in range(ROWS)]   # bit 0 N, 1 E, 2 S, 3 W
+seen = [[False] * COLS for _ in range(ROWS)]
+dist = [[0] * COLS for _ in range(ROWS)]
+goals = list(GOALS)
+r, c, h = START
+
+
+def inside(rr, cc):
+    return 0 <= rr < ROWS and 0 <= cc < COLS
+
+
+def add_wall(rr, cc, d):
+    walls[rr][cc] |= 1 << d
+    nr, nc = rr + DR[d], cc + DC[d]
+    if inside(nr, nc):
+        walls[nr][nc] |= 1 << ((d + 2) % 4)
+
+
+def remove_wall(rr, cc, d):
+    nr, nc = rr + DR[d], cc + DC[d]
+    if not inside(nr, nc):
+        return                                  # outer walls always stay
+    walls[rr][cc] &= ~(1 << d)
+    walls[nr][nc] &= ~(1 << ((d + 2) % 4))
+
+
+def read(s):
+    v = [s.distance() for _ in range(3)]
+    v.sort()
+    return v[1]
+
+
+def look(right_side):
+    """no sensor on that side: turn, read the front sensor, turn back"""
+    robot.turn(90 if right_side else -90)
+    d = read(front)
+    robot.turn(-90 if right_side else 90)
+    return d
+
+
+def forward_cell():
+    """one cell: centre between the walls, stop at a wall ahead. False = blocked, did not move"""
+    if read(front) < FRONT_STOP_MM + 20:
+        return False
+    robot.reset()
+    blocked = False
+    while robot.distance() < CELL - 30:
+        if front.distance() < FRONT_STOP_MM:
+            blocked = True
+            break
+        lv = lsonar.distance() if lsonar else 2000
+        rv = rsonar.distance() if rsonar else 2000
+        e = 0
+        if lv < WALL_MM and rv < WALL_MM:
+            e = (rv - lv) / 2
+        elif lv < WALL_MM:
+            e = SIDE_MM - lv
+        elif rv < WALL_MM:
+            e = rv - SIDE_MM
+        robot.drive(SPEED, max(-60, min(60, KP * e - 2 * heading_error())))
+        wait(10)
+    robot.stop()
+    if not blocked:                             # last 30 mm with the encoders: exact cell length
+        robot.straight(min(CELL - robot.distance(), front.distance() - FRONT_STOP_MM))
+    f = read(front)
+    if f < WALL_MM:                             # wall ahead: move to the right distance from it
+        robot.straight(f - FRONT_STOP_MM)
+    return True
+
+
+def heading_error():
+    """gyro: how far the robot points away from its maze direction (degrees)"""
+    e = (hub.imu.heading() - (h - START[2]) * 90) % 360
+    return e - 360 if e > 180 else e
+
+
+def turn_to(d):
+    """turns to maze direction d with the gyro, which also fixes any drift"""
+    global h
+    h = d
+    e = heading_error()
+    if abs(e) > 1:
+        robot.turn(-e)
+
+
+def outer_walls():
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            walls[rr][cc] = 0
+            seen[rr][cc] = False
+    for i in range(COLS):
+        add_wall(0, i, 0)
+        add_wall(ROWS - 1, i, 2)
+    for i in range(ROWS):
+        add_wall(i, 0, 3)
+        add_wall(i, COLS - 1, 1)
+
+
+def load_app_map():
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            walls[rr][cc] = int(APP_MAP[rr][cc], 16)
+            seen[rr][cc] = True
+
+
+def flood(to_start, known_only):
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            dist[rr][cc] = 9999
+    q = [(START[0], START[1])] if to_start else list(goals)
+    for (rr, cc) in q:
+        dist[rr][cc] = 0
+    i = 0
+    while i < len(q):
+        rr, cc = q[i]
+        i += 1
+        for d in range(4):
+            if walls[rr][cc] & (1 << d):
+                continue
+            nr, nc = rr + DR[d], cc + DC[d]
+            if not inside(nr, nc) or (known_only and not seen[nr][nc]):
+                continue
+            if dist[nr][nc] > dist[rr][cc] + 1:
+                dist[nr][nc] = dist[rr][cc] + 1
+                q.append((nr, nc))
+
+
+def best_dir():
+    """straight, right, left, back: the first way that goes downhill"""
+    best, bd = -1, 9999
+    for k in (0, 1, 3, 2):
+        d = (h + k) % 4
+        if walls[r][c] & (1 << d):
+            continue
+        nr, nc = r + DR[d], c + DC[d]
+        if inside(nr, nc) and dist[nr][nc] < bd:
+            best, bd = d, dist[nr][nc]
+    return best
+
+
+def camera_check():
+    if not cam.ok:
+        return
+    b = cam.blocks()
+    for (i, x, y, w, hh) in (b or []):
+        if i == BLOCK_ID and hh >= BLOCK_H:
+            add_wall(r, c, h)                   # obstacle in the next cell: treat it like a wall
+            print("obstacle ahead of", r, c)
+        if i == GOAL_ID and w >= GOAL_W and (r, c) not in goals:
+            goals.append((r, c))                # goal card on the wall of this cell
+            print("GOAL card at", r, c)
+
+
+def sense():
+    f = read(front)
+    lv = read(lsonar) if lsonar else look(False)
+    rv = read(rsonar) if rsonar else look(True)
+    dl, dr = (h + 3) % 4, (h + 1) % 4
+    for v, d in ((lv, dl), (f, h), (rv, dr)):
+        if v < WALL_MM:
+            add_wall(r, c, d)
+        elif v > WALL_MM + 40:
+            remove_wall(r, c, d)
+    camera_check()
+    seen[r][c] = True
+
+
+def explore(to_start):
+    """map while driving; never gives up"""
+    global r, c
+    steps = 0
+    while True:
+        sense()
+        if (r, c) == (START[0], START[1]) if to_start else (r, c) in goals:
+            return
+        flood(to_start, False)
+        d = best_dir() if dist[r][c] < 9999 else -1
+        if d < 0:
+            outer_walls()
+            sense()
+            flood(to_start, False)
+            d = best_dir()
+            if d < 0:
+                d = (h + 2) % 4
+        turn_to(d)
+        if forward_cell():
+            r, c = r + DR[h], c + DC[h]
+        else:
+            add_wall(r, c, h)
+        steps += 1
+        if steps > ROWS * COLS * 6:
+            outer_walls()
+            steps = 0
+
+
+def speed_run():
+    global r, c
+    flood(False, True)
+    if dist[r][c] >= 9999:
+        flood(False, False)
+    for _ in range(ROWS * COLS * 2):
+        if (r, c) in goals:
+            return
+        d = best_dir()
+        if d < 0:
+            return
+        turn_to(d)
+        if forward_cell():
+            r, c = r + DR[h], c + DC[h]
+        else:
+            add_wall(r, c, h)
+            flood(False, False)
+
+
+def save_map():
+    data = bytes([77, 82, ROWS, COLS]) + bytes(walls[rr][cc] | (16 if seen[rr][cc] else 0) for rr in range(ROWS) for cc in range(COLS))
+    try:
+        hub.system.storage(0, write=data)
+    except Exception:
+        pass
+
+
+def load_map():
+    try:
+        d = hub.system.storage(0, read=4 + ROWS * COLS)
+    except Exception:
+        return False
+    if d[0] != 77 or d[1] != 82 or d[2] != ROWS or d[3] != COLS:
+        return False
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            v = d[4 + rr * COLS + cc]
+            walls[rr][cc], seen[rr][cc] = v & 15, bool(v & 16)
+    return True
+
+
+def main():
+    global r, c, h
+    r, c, h = START
+    outer_walls()
+    hub.light.on(Color.CYAN)
+    if RUN_MODE == 0:                           # drive the path from the picture
+        load_app_map()
+        for ch in APP_PATH:
+            turn_to("NESW".index(ch))
+            if not forward_cell():              # unexpected wall: search from here
+                hub.speaker.beep(300, 300)
+                explore(False)
+                break
+            r, c = r + DR[h], c + DC[h]
+    else:                                       # search, return, speed run
+        if not load_map():
+            explore(False)
+            save_map()
+            hub.speaker.beep(900, 150)
+            explore(True)
+            turn_to(START[2])
+            save_map()
+            wait(1500)
+        speed_run()
+    robot.stop()
+    hub.light.on(Color.GREEN)
+    for f in (900, 900, 1300):
+        hub.speaker.beep(f, 120)
+        wait(60)
+    print("done at row", r, "column", c)
+
+
+if CALIBRATE:
+    while True:
+        print("front", front.distance(), "left", lsonar.distance() if lsonar else "-", "right", rsonar.distance() if rsonar else "-")
+        wait(300)
+
+while True:                                     # never ends by itself: CENTER button ends it
+    main()
+    print("put the robot on the start and press RIGHT to run again. CENTER ends it.")
+    while Button.RIGHT not in hub.buttons.pressed():
+        wait(20)
+    while Button.RIGHT in hub.buttons.pressed():
+        wait(20)
+    wait(500)
+</script>
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], LET = "NESW", DEAD = 20;
+const SAMPLE = [[0,0,0],[1,0,0],[2,0,0],[3,0,0],[3,1,0],[1,2,1],[1,3,1],[1,4,0],[2,4,0],[3,4,1],
+  [2,2,3],[2,3,3],[2,3,0],[3,3,0],[3,3,1],[3,2,2],[4,4,2],[5,1,2]];
+const KEY = "robot-lab-maze-runner:v1";
+const S = { C: 6, R: 6, V: [], Hz: [], start: { r: 5, c: 0, h: 0 }, goals: new Set(), img: null, box: null, thr: 128, thrAuto: true,
+  mode: "wall", bot: "pro", pose: null, frames: [], maps: [], idx: 0, playing: false, raf: 0, result: null, geo: null, code: "",
+  drag: null, manualCal: false };
+let toastTimer = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); }
+
+function grid(C, R) {
+  S.C = C; S.R = R;
+  S.V = Array.from({ length: R }, () => new Array(Math.max(0, C - 1)).fill(false));
+  S.Hz = Array.from({ length: Math.max(0, R - 1) }, () => new Array(C).fill(false));
+}
+function wallAt(r, c, d) {
+  if (d === 0) return r === 0 || S.Hz[r - 1][c];
+  if (d === 2) return r === S.R - 1 || S.Hz[r][c];
+  if (d === 1) return c === S.C - 1 || S.V[r][c];
+  return c === 0 || S.V[r][c - 1];
+}
+function setWall(r, c, d, v) {
+  if (d === 0 && r > 0) S.Hz[r - 1][c] = v;
+  else if (d === 2 && r < S.R - 1) S.Hz[r][c] = v;
+  else if (d === 1 && c < S.C - 1) S.V[r][c] = v;
+  else if (d === 3 && c > 0) S.V[r][c - 1] = v;
+}
+function defaultsStartGoal() {
+  S.start = { r: S.R - 1, c: 0, h: 0 };
+  S.goals = new Set();
+  const rs = S.R % 2 ? [(S.R - 1) / 2] : [S.R / 2 - 1, S.R / 2];
+  const cs = S.C % 2 ? [(S.C - 1) / 2] : [S.C / 2 - 1, S.C / 2];
+  for (const r of rs) for (const c of cs) S.goals.add(r + "," + c);
+}
+function keepStartGoal() {
+  const ok = (r, c) => r >= 0 && c >= 0 && r < S.R && c < S.C;
+  if (!ok(S.start.r, S.start.c)) S.start = { r: S.R - 1, c: 0, h: S.start.h };
+  S.goals = new Set([...S.goals].filter((k) => { const [r, c] = k.split(",").map(Number); return ok(r, c); }));
+  if (!S.goals.size) { const st = S.start; defaultsStartGoal(); S.start = st; }
+}
+function solve() {
+  const C = S.C, R = S.R, prev = new Int32Array(C * R).fill(-2), q = [S.start.r * C + S.start.c];
+  prev[q[0]] = -1;
+  let end = -1;
+  for (let i = 0; i < q.length; i++) {
+    const k = q[i], r = (k / C) | 0, c = k % C;
+    if (S.goals.has(r + "," + c)) { end = k; break; }
+    for (let d = 0; d < 4; d++) {
+      if (wallAt(r, c, d)) continue;
+      const n = (r + DR[d]) * C + c + DC[d];
+      if (prev[n] === -2) { prev[n] = k; q.push(n); }
+    }
+  }
+  if (end < 0) return null;
+  const cells = [];
+  for (let k = end; k !== -1; k = prev[k]) cells.push([(k / C) | 0, k % C]);
+  return cells.reverse();
+}
+
+function otsu(g) {
+  const hist = new Float64Array(256);
+  for (let i = 0; i < g.length; i++) hist[g[i]]++;
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0, wB = 0, best = -1, thr = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (!wB) continue;
+    const wF = g.length - wB;
+    if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) { best = between; thr = t; }
+  }
+  return Math.max(10, Math.min(245, thr + 1));
+}
+function mazeBox(m, W, H) {           // biggest dark shape = the maze (the outer walls hold it together)
+  const seen = new Uint8Array(W * H), st = new Int32Array(W * H);
+  let best = null, bestA = 0, inner = null, innerA = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!m[i] || seen[i]) continue;
+    let sp = 0, n = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    st[sp++] = i; seen[i] = 1;
+    while (sp) {
+      const k = st[--sp], x = k % W, y = (k - x) / W;
+      n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && m[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; st[sp++] = k - 1; }
+      if (x < W - 1 && m[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; st[sp++] = k + 1; }
+      if (y > 0 && m[k - W] && !seen[k - W]) { seen[k - W] = 1; st[sp++] = k - W; }
+      if (y < H - 1 && m[k + W] && !seen[k + W]) { seen[k + W] = 1; st[sp++] = k + W; }
+    }
+    if (n < 60) continue;
+    const a = (x1 - x0 + 1) * (y1 - y0 + 1);
+    const touches = x0 === 0 || y0 === 0 || x1 === W - 1 || y1 === H - 1;
+    if (a > bestA) { bestA = a; best = { x0, y0, x1, y1 }; }
+    if (!touches && a > innerA) { innerA = a; inner = { x0, y0, x1, y1 }; }
+  }
+  return inner && innerA >= 0.12 * W * H ? inner : best;
+}
+function thickness(m, W, H, b) {
+  const runs = [];
+  const run = (x, y, dx, dy) => {
+    let k = 0;
+    while (k < 8 && !(x >= 0 && y >= 0 && x < W && y < H && m[y * W + x])) { x += dx; y += dy; k++; }
+    let n = 0;
+    while (x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] && n < 80) { n++; x += dx; y += dy; }
+    return n;
+  };
+  for (let f = 0.12; f < 0.9; f += 0.035) {
+    const y = Math.round(b.y0 + (b.y1 - b.y0) * f), x = Math.round(b.x0 + (b.x1 - b.x0) * f);
+    runs.push(run(b.x0, y, 1, 0), run(b.x1, y, -1, 0), run(x, b.y0, 0, 1), run(x, b.y1, 0, -1));
+  }
+  const v = runs.filter((n) => n > 0).sort((a, c) => a - c);
+  return v.length ? v[v.length >> 1] : 3;
+}
+function bestCount(m, W, b, t, xAxis, keep) {   // cells across: walls and wall ends sit on grid lines, cell middles stay empty
+  const L = xAxis ? b.x1 - b.x0 + 1 : b.y1 - b.y0 + 1, M = xAxis ? b.y1 - b.y0 + 1 : b.x1 - b.x0 + 1;
+  const at = xAxis ? (i, j) => m[(b.y0 + j) * W + b.x0 + i] : (i, j) => m[(b.y0 + i) * W + b.x0 + j];
+  const minLen = Math.max(8, Math.round(2.5 * t)), cross = new Float32Array(L), ends = new Float32Array(L);
+  for (let i = 0; i < L; i++) {             // walls lying across the axis: long dark runs
+    let run = 0, sum = 0;
+    for (let j = 0; j <= M; j++) { if (j < M && at(i, j)) run++; else { if (run >= minLen) sum += run; run = 0; } }
+    cross[i] = sum / M;
+  }
+  for (let j = 0; j < M; j++) {             // walls lying along the axis: where they start and stop
+    let run = 0;
+    for (let i = 0; i <= L; i++) { if (i < L && at(i, j)) run++; else { if (run >= minLen) { ends[i - run]++; ends[i - 1]++; } run = 0; } }
+  }
+  const lo = Math.round(1.5 * t), hi = L - 1 - lo;
+  let cmax = 0, emax = 0;
+  for (let i = lo; i <= hi; i++) { if (cross[i] > cmax) cmax = cross[i]; if (ends[i] > emax) emax = ends[i]; }
+  const prof = new Float32Array(L);
+  for (let i = 0; i < L; i++) prof[i] = Math.max(cmax ? cross[i] / cmax : 0, emax ? ends[i] / emax : 0);
+  const tol = Math.max(2, Math.round(t * 0.6));
+  const peak = (p) => { let v = 0; for (let o = -tol; o <= tol; o++) { const i = Math.round(p) + o; if (i >= 0 && i < L && prof[i] > v) v = prof[i]; } return v; };
+  const scores = [];
+  for (let n = 2; n <= 16; n++) {
+    const pitch = (L - t) / n;
+    if (pitch < 4 * tol) break;
+    let on = 0, off = 0;
+    for (let k = 1; k < n; k++) on += peak(t / 2 + k * pitch);
+    for (let k = 0; k < n; k++) off += peak(t / 2 + (k + 0.5) * pitch);
+    scores.push([n, on / (n - 1) - off / n]);
+  }
+  if (!scores.length) return keep;
+  const top = Math.max(...scores.map((s) => s[1]));
+  if (top < 0.05) return keep;              // no inside walls to count from: keep the current number
+  let best = keep;
+  for (const [n, sc] of scores) if (sc >= 0.85 * top) best = n;
+  return best;
+}
+function readEdges(m, W, H, b, t) {
+  const px = (b.x1 - b.x0 + 1 - t) / S.C, py = (b.y1 - b.y0 + 1 - t) / S.R, tol = Math.max(2, Math.round(t * 0.6));
+  const gx = (k) => b.x0 + t / 2 + k * px, gy = (k) => b.y0 + t / 2 + k * py;
+  const dark = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1; };
+  const frac = (xa, ya, xb, yb, vertical) => {
+    let hit = 0, n = 0;
+    for (let f = 0.2; f <= 0.801; f += 0.04) {
+      const x = xa + (xb - xa) * f, y = ya + (yb - ya) * f;
+      let h = false;
+      for (let o = -tol; o <= tol && !h; o++) h = vertical ? dark(x + o, y) : dark(x, y + o);
+      hit += h ? 1 : 0; n++;
+    }
+    return hit / n;
+  };
+  for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C - 1; c++) S.V[r][c] = frac(gx(c + 1), gy(r), gx(c + 1), gy(r + 1), true) > 0.5;
+  for (let r = 0; r < S.R - 1; r++) for (let c = 0; c < S.C; c++) S.Hz[r][c] = frac(gx(c), gy(r + 1), gx(c + 1), gy(r + 1), false) > 0.5;
+  S.box = { x0: b.x0, y0: b.y0, t, px, py };
+}
+function detect(autoGrid) {
+  if (!S.img) return false;
+  const W = S.img.width, H = S.img.height;
+  const d = S.img.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const g = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+  if ($("lightWalls").checked) for (let i = 0; i < g.length; i++) g[i] = 255 - g[i];
+  if (S.thrAuto) S.thr = otsu(g);
+  showThr();
+  const m = new Uint8Array(W * H);
+  for (let i = 0; i < g.length; i++) m[i] = g[i] < S.thr ? 1 : 0;
+  const b = mazeBox(m, W, H);
+  if (!b || b.x1 - b.x0 < 24 || b.y1 - b.y0 < 24) {
+    toast("No maze found in this picture. Move the Darkness slider or tick “Walls are lighter than the floor”.");
+    return false;
+  }
+  const t = thickness(m, W, H, b);
+  let C = S.C, R = S.R;
+  if (autoGrid) { C = bestCount(m, W, b, t, true, S.C); R = bestCount(m, W, b, t, false, S.R); }
+  grid(C, R);
+  readEdges(m, W, H, b, t);
+  $("cols").value = C; $("rows").value = R;
+  return true;
+}
+function showThr() { $("thr").value = S.thr; $("thrOut").textContent = S.thrAuto ? "auto (" + S.thr + ")" : String(S.thr); }
+
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) {
+    let c = (crc ^ bytes[i]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(name, text) {             // one stored (uncompressed) file inside a .zip
+  const enc = new TextEncoder(), data = enc.encode(text), fn = enc.encode(name), crc = crc32(data);
+  const loc = new Uint8Array(30 + fn.length), lv = new DataView(loc.buffer);
+  lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(12, 0x21, true);
+  lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true); lv.setUint16(26, fn.length, true);
+  loc.set(fn, 30);
+  const cen = new Uint8Array(46 + fn.length), cv = new DataView(cen.buffer);
+  cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(14, 0x21, true);
+  cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true); cv.setUint16(28, fn.length, true);
+  cen.set(fn, 46);
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, 1, true); ev.setUint16(10, 1, true);
+  ev.setUint32(12, cen.length, true); ev.setUint32(16, loc.length + data.length, true);
+  return new Blob([loc, data, cen, end]);
+}
+
+
+/* ---------- settings ---------- */
+const F = [   // id, label, default, robot ("" = both), group
+  ["cell", "Cell size", 250, "", "m"], ["wallT", "Wall thickness", 12, "", "m"], ["rw", "Robot width", 120, "", "m"],
+  ["rl", "Robot length", 150, "", "m"], ["axf", "Axle to robot front", 95, "", "m"], ["base", "Wheel to wheel", 110, "", "m"],
+  ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"],
+  ["vmax", "Top speed at PWM 255 (mm/s)", 600, "pro", "s"], ["spd", "Drive PWM", 150, "pro", "s"], ["tspd", "Turn PWM", 130, "pro", "s"],
+  ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Turn rate (°/s)", 180, "spike", "s"],
+  ["msc", "ms per cell", 700, "pro", "c"], ["ms90", "ms per 90° turn", 300, "pro", "c"], ["wall", "Wall if closer than (cm)", 18, "", "c"],
+  ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["kp", "Steering KP", 6, "pro", "c"],
+  ["kps", "Steering KP", 1.5, "spike", "c"], ["kd", "Steering KD", 3, "pro", "c"], ["trim", "Trim (+ if it drifts left)", 0, "pro", "c"],
+  ["M1A", "M1A (left)", 8, "pro", "p"], ["M1B", "M1B (left)", 9, "pro", "p"], ["M2A", "M2A (right)", 10, "pro", "p"], ["M2B", "M2B (right)", 11, "pro", "p"],
+  ["TF", "Front TRIG", 2, "pro", "p"], ["EF", "Front ECHO", 3, "pro", "p"], ["TL", "Left TRIG", 4, "pro", "p"], ["EL", "Left ECHO", 5, "pro", "p"],
+  ["TR", "Right TRIG", 6, "pro", "p"], ["ER", "Right ECHO", 7, "pro", "p"],
+  ["pLM", "Left motor", "B", "spike", "p"], ["pRM", "Right motor", "E", "spike", "p"], ["pFE", "Front sensor", "C", "spike", "p"],
+  ["pLE", "Left sensor", "D", "spike", "p"], ["pRE", "Right sensor", "A", "spike", "p"], ["pHP", "HuskyLens", "F", "spike", "p"],
+];
+for (const [id, label, def, bot, grp] of F) {
+  const l = document.createElement("label"); l.className = "f"; l.htmlFor = id; if (bot) l.dataset.only = bot;
+  l.append(label);
+  let el;
+  if (typeof def === "string") { el = document.createElement("select"); for (const p of "ABCDEF") el.add(new Option("Port " + p, p)); }
+  else { el = document.createElement("input"); el.type = "number"; el.step = "any"; }
+  el.id = id; el.value = def; if (grp === "c") el.dataset.cal = "1";
+  l.append(el); $("g_" + grp).append(l);
+}
+function num(id) { const v = parseFloat($(id).value); if (Number.isFinite(v)) return v; const d = F.find((f) => f[0] === id); return d ? +d[2] : 0; }
+const isPro = () => S.bot === "pro";
+const runMode = () => +document.querySelector('input[name="mode"]:checked').value;
+const r1 = (v) => Math.round(v * 10) / 10;
+const vPwm = (p) => { const a = Math.min(255, Math.abs(p)); return Math.sign(p) * num("vmax") * Math.max(0, a - DEAD) / (255 - DEAD); };
+
+function autoCal(quiet) {
+  const cs = num("cell"), wt = num("wallT"), fstop = (cs / 2 - wt / 2 - num("fofs")) / 10, side = (cs / 2 - wt / 2 - num("sofs")) / 10;
+  $("fstop").value = r1(fstop); $("side").value = r1(side); $("wall").value = r1(Math.max(fstop, side) + cs / 20);
+  const v = vPwm(num("spd")), vt = vPwm(num("tspd"));
+  if (v > 0) $("msc").value = Math.round(cs / v * 1000);
+  if (vt > 0) $("ms90").value = Math.round(Math.PI / 4 * num("base") / vt * 1000);
+  S.manualCal = false;
+  if (!quiet) toast("Calibrated from the maze, the robot size and its speed.");
+}
+
+/* ---------- world (mm): walls as boxes, robot, sensors ---------- */
+function world() {
+  const cs = num("cell"), t = Math.max(1, num("wallT")) / 2, B = [];
+  for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) {
+    if (wallAt(r, c, 0)) B.push([c * cs - t, r * cs - t, (c + 1) * cs + t, r * cs + t]);
+    if (wallAt(r, c, 3)) B.push([c * cs - t, r * cs - t, c * cs + t, (r + 1) * cs + t]);
+    if (r === S.R - 1) B.push([c * cs - t, (r + 1) * cs - t, (c + 1) * cs + t, (r + 1) * cs + t]);
+    if (c === S.C - 1) B.push([(c + 1) * cs - t, r * cs - t, (c + 1) * cs + t, (r + 1) * cs + t]);
+  }
+  for (let r = 0; r <= S.R; r++) for (let c = 0; c <= S.C; c++) B.push([c * cs - t, r * cs - t, c * cs + t, r * cs + t]);
+  return B;
+}
+function ray(B, ox, oy, dx, dy) {
+  let best = 4000;
+  for (const b of B) {
+    let t0 = 0, t1 = best, ok = true;
+    for (const [o, d, lo, hi] of [[ox, dx, b[0], b[2]], [oy, dy, b[1], b[3]]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { ok = false; break; } continue; }
+      let ta = (lo - o) / d, tb = (hi - o) / d; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 < best) best = t0;
+  }
+  return best;
+}
+function sensorsOf() {
+  const s = num("sofs"), L = [["F", num("fofs"), 0, 0]];
+  if ($("hasL").checked) L.push(["L", 20, -s, -Math.PI / 2]);
+  if ($("hasR").checked) L.push(["R", 20, s, Math.PI / 2]);
+  return L;
+}
+function sensorRay(B, p, sn) {
+  const c = Math.cos(p.th), s = Math.sin(p.th), ox = p.x + c * sn[1] - s * sn[2], oy = p.y + s * sn[1] + c * sn[2];
+  let d = 4000;
+  for (const da of sn[0] === "F" ? [-0.13, 0, 0.13] : [0]) { const t = p.th + sn[3] + da; d = Math.min(d, ray(B, ox, oy, Math.cos(t), Math.sin(t))); }
+  return { d, ox, oy, a: p.th + sn[3] };
+}
+function body() { return { fr: num("axf"), bk: Math.max(10, num("rl") - num("axf")), hw: num("rw") / 2 }; }
+function hits(B, p, g) {
+  const c = Math.cos(p.th), s = Math.sin(p.th), fr = g.fr - 1, bk = g.bk - 1, hw = g.hw - 1;
+  const pts = [[fr, -hw], [fr, hw], [-bk, hw], [-bk, -hw]].map(([a, b]) => [p.x + a * c - b * s, p.y + a * s + b * c]);
+  const x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0])), y0 = Math.min(...pts.map((q) => q[1])), y1 = Math.max(...pts.map((q) => q[1]));
+  for (const b of B) {
+    if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
+    const cx = (b[0] + b[2]) / 2 - p.x, cy = (b[1] + b[3]) / 2 - p.y, ex = (b[2] - b[0]) / 2, ey = (b[3] - b[1]) / 2;
+    let sep = false;
+    for (const [ax, ay, lo, hi] of [[c, s, -bk, fr], [-s, c, -hw, hw]]) {
+      const m = cx * ax + cy * ay, rr = ex * Math.abs(ax) + ey * Math.abs(ay);
+      if (m + rr < lo || m - rr > hi) { sep = true; break; }
+    }
+    if (!sep) return true;
+  }
+  return false;
+}
+const cellPose = (r, c, h) => { const cs = num("cell"); return { x: (c + 0.5) * cs, y: (r + 0.5) * cs, th: (h - 1) * Math.PI / 2 }; };
+function poseCell(p) {
+  const cs = num("cell"), cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+  return { r: cl(Math.floor(p.y / cs), S.R), c: cl(Math.floor(p.x / cs), S.C), h: ((Math.round(p.th / (Math.PI / 2)) + 1) % 4 + 4) % 4 };
+}
+function pose() { if (!S.pose) S.pose = cellPose(S.start.r, S.start.c, S.start.h); return S.pose; }
+
+/* ---------- simulation: the same steps as the generated program ---------- */
+function simulate(record) {
+  const pro = isPro(), B = world(), g = body(), base = num("base"), sens = sensorsOf(), U = pro ? 1 : 10;
+  const hasL = $("hasL").checked, hasR = $("hasR").checked, cs = num("cell");
+  const WALL = num("wall") * U, FST = num("fstop") * U, SIDE = num("side") * U, HYS = 4 * U, MAXR = pro ? 400 : 2000;
+  const SPEED = num("spd"), TS = num("tspd"), MSC = num("msc"), MS90 = num("ms90"), KP = num("kp"), KD = num("kd"), TRIM = num("trim");
+  const VS = num("vs"), VT = num("vt"), KPS = num("kps");
+  const p0 = pose(), R = { x: p0.x, y: p0.y, th: p0.th, vl: 0, vr: 0, tl: 0, tr: 0, t: 0, odo: 0, ph: "" };
+  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gl = 1 + (rnd() - 0.5) * 0.01, gr = 1 + (rnd() - 0.5) * 0.01, lag = 1 - Math.exp(-1 / (pro ? 40 : 15));
+  const frames = [], maps = [], marks = [];
+  const W = Array.from({ length: S.R }, () => new Uint8Array(S.C)), seen = Array.from({ length: S.R }, () => new Uint8Array(S.C));
+  const D = Array.from({ length: S.R }, () => new Int32Array(S.C));
+  const goals = [...S.goals].map((k) => k.split(",").map(Number)), isGoal = (r, c) => goals.some((q) => q[0] === r && q[1] === c);
+  let dirty = true, r = S.start.r, c = S.start.c, h = S.start.h;
+  function adv(dx, dth) {
+    R.th += dth; R.x += Math.cos(R.th) * dx; R.y += Math.sin(R.th) * dx; R.odo += dx; R.t++;
+    if (R.t % 4 === 0 && hits(B, R, g)) throw { bad: true, msg: "Crashed into a wall at " + (R.t / 1000).toFixed(1) + " s" };
+    if (record && R.t % 20 === 0) {
+      if (dirty) { maps.push(W.map((row) => Uint8Array.from(row))); dirty = false; }
+      frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, ph: R.ph, m: maps.length - 1 });
+    }
+    if (R.t > 600000) throw { bad: true, msg: "Time limit (10 minutes) reached" };
+  }
+  function step(ms) {
+    for (let i = 0; i < ms; i++) {
+      R.vl += (R.tl - R.vl) * lag; R.vr += (R.tr - R.vr) * lag;
+      adv((R.vl + R.vr) / 2000, (R.vl - R.vr) / base / 1000);
+    }
+  }
+  const dist = (k) => { const sn = sens.find((q) => q[0] === k); return sensorRay(B, R, sn).d; };
+  // ---- MOTION 2350 Pro (timed moves, HC-SR04 in cm) ----
+  const drv = (l, rr) => { l = Math.max(-255, Math.min(255, Math.trunc(l))); rr = Math.max(-255, Math.min(255, Math.trunc(rr))); R.tl = vPwm(l) * gl; R.tr = vPwm(rr) * gr; };
+  const rd = (k) => { const d = dist(k), cm = d >= 4000 ? 400 : Math.max(2, d / 10); step(cm >= 400 ? 25 : Math.max(1, Math.round(0.5 + cm * 0.058))); return cm; };
+  // ---- SPIKE (DriveBase with gyro, distance in mm) ----
+  const dm = (k) => { const d = dist(k); return d >= 2000 ? 2000 : Math.max(40, Math.round(d)); };
+  const driveS = (v, w) => { const k = w * Math.PI / 180 * base / 2; R.tl = (v + k) * gl; R.tr = (v - k) * gr; };
+  function straight(mm) {
+    R.vl = R.vr = R.tl = R.tr = 0;
+    const n = Math.abs(mm), sg = Math.sign(mm), st = VS / 1000; let d = 0;
+    while (d < n) { const s = Math.min(st, n - d); adv(s * sg, 0); d += s; }
+  }
+  function turnS(deg) {
+    R.vl = R.vr = R.tl = R.tr = 0;
+    const tot = deg * (1 + (rnd() - 0.5) * 0.004) * Math.PI / 180, n = Math.max(1, Math.ceil(Math.abs(deg) / (VT / 1000)));
+    for (let i = 0; i < n; i++) adv(0, tot / n);
+  }
+  const read = (k) => { const a = pro ? rd(k) : dm(k), b = pro ? rd(k) : dm(k), d = pro ? rd(k) : dm(k); return Math.max(Math.min(a, b), Math.min(Math.max(a, b), d)); };
+  function turnR(q) { if (pro) { drv(TS, -TS); step(MS90 * q); drv(0, 0); step(80); } else turnS(90 * q); }
+  function turnL() { if (pro) { drv(-TS, TS); step(MS90); drv(0, 0); step(80); } else turnS(-90); }
+  function forwardCell() {
+    if (read("F") < FST + 2 * U) return false;
+    if (pro) {
+      const t0 = R.t; let le = null, lt = R.t;
+      while (R.t - t0 < MSC) {
+        const f = rd("F"); if (f < FST) break;
+        const l = hasL ? rd("L") : 400, rr = hasR ? rd("R") : 400; let e = 0;
+        if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+        const de = le === null || R.t === lt ? 0 : Math.max(-5, Math.min(5, (e - le) * 1000 / (R.t - lt))); le = e; lt = R.t;
+        const s = Math.trunc(KP * e + KD * de); drv(SPEED + TRIM + s, SPEED - TRIM - s);
+      }
+      drv(0, 0); step(60);
+      let f = read("F");
+      if (f < WALL) {
+        const t1 = R.t;
+        while (R.t - t1 < 900) { f = rd("F"); if (Math.abs(f - FST) < 0.8) break; const v = f > FST ? 80 : -80; drv(v, v); }
+        drv(0, 0); step(40);
+      }
+    } else {
+      const o0 = R.odo;
+      let blocked = false;
+      while (R.odo - o0 < cs - 30) {
+        if (dm("F") < FST) { blocked = true; break; }
+        const l = hasL ? dm("L") : 2000, rr = hasR ? dm("R") : 2000; let e = 0;
+        if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+        driveS(VS, Math.max(-60, Math.min(60, KPS * e - 2 * herr()))); step(10);
+      }
+      R.tl = R.tr = 0; step(30);
+      if (!blocked) straight(Math.min(cs - (R.odo - o0), dm("F") - FST));
+      const f = read("F"); if (f < WALL) straight(f - FST);
+    }
+    return true;
+  }
+  const th0 = R.th, h0 = h, herr = () => { let e = ((R.th - th0) * 180 / Math.PI - (h - h0) * 90) % 360; if (e > 180) e -= 360; if (e < -180) e += 360; return e; };
+  function turnTo(d) { const diff = (d - h + 4) % 4; if (!pro) { h = d; const e = herr(); if (Math.abs(e) > 1) turnS(-e); return; } if (diff === 1) turnR(1); else if (diff === 2) turnR(2); else if (diff === 3) turnL(); h = d; }
+  const inside = (rr, cc) => rr >= 0 && cc >= 0 && rr < S.R && cc < S.C;
+  function addW(rr, cc, d) { if (!(W[rr][cc] & (1 << d))) dirty = true; W[rr][cc] |= 1 << d; const nr = rr + DR[d], nc = cc + DC[d]; if (inside(nr, nc)) W[nr][nc] |= 1 << ((d + 2) % 4); }
+  function remW(rr, cc, d) { const nr = rr + DR[d], nc = cc + DC[d]; if (!inside(nr, nc)) return; if (W[rr][cc] & (1 << d)) dirty = true; W[rr][cc] &= ~(1 << d); W[nr][nc] &= ~(1 << ((d + 2) % 4)); }
+  function outer() {
+    for (let i = 0; i < S.R; i++) { W[i].fill(0); seen[i].fill(0); }
+    for (let i = 0; i < S.C; i++) { addW(0, i, 0); addW(S.R - 1, i, 2); }
+    for (let i = 0; i < S.R; i++) { addW(i, 0, 3); addW(i, S.C - 1, 1); }
+    dirty = true;
+  }
+  function loadApp() { for (let rr = 0; rr < S.R; rr++) for (let cc = 0; cc < S.C; cc++) { let v = 0; for (let d = 0; d < 4; d++) if (wallAt(rr, cc, d)) v |= 1 << d; W[rr][cc] = v; seen[rr][cc] = 1; } dirty = true; }
+  function flood(toStart, known) {
+    for (const row of D) row.fill(9999);
+    const q = toStart ? [[S.start.r, S.start.c]] : goals.map((x) => x.slice());
+    for (const [rr, cc] of q) D[rr][cc] = 0;
+    for (let i = 0; i < q.length; i++) {
+      const [rr, cc] = q[i];
+      for (let d = 0; d < 4; d++) {
+        if (W[rr][cc] & (1 << d)) continue;
+        const nr = rr + DR[d], nc = cc + DC[d];
+        if (!inside(nr, nc) || (known && !seen[nr][nc])) continue;
+        if (D[nr][nc] > D[rr][cc] + 1) { D[nr][nc] = D[rr][cc] + 1; q.push([nr, nc]); }
+      }
+    }
+  }
+  function best() {
+    let b = -1, bd = 9999;
+    for (const k of [0, 1, 3, 2]) { const d = (h + k) % 4; if (W[r][c] & (1 << d)) continue; const nr = r + DR[d], nc = c + DC[d]; if (inside(nr, nc) && D[nr][nc] < bd) { bd = D[nr][nc]; b = d; } }
+    return b;
+  }
+  function look(q) { if (q === 1) turnR(1); else turnL(); const d = read("F"); if (q === 1) turnL(); else turnR(1); return d; }
+  function sense() {
+    const f = read("F"), l = hasL ? read("L") : look(3), rr = hasR ? read("R") : look(1), dl = (h + 3) % 4, dr = (h + 1) % 4;
+    for (const [v, d] of [[l, dl], [f, h], [rr, dr]]) { if (v < WALL) addW(r, c, d); else if (v > WALL + HYS) remW(r, c, d); }
+    seen[r][c] = 1;
+  }
+  function explore(toStart) {
+    let steps = 0;
+    for (;;) {
+      sense();
+      if (toStart ? (r === S.start.r && c === S.start.c) : isGoal(r, c)) return;
+      flood(toStart, false);
+      let d = D[r][c] < 9999 ? best() : -1;
+      if (d < 0) { outer(); sense(); flood(toStart, false); d = best(); if (d < 0) d = (h + 2) % 4; }
+      turnTo(d);
+      if (forwardCell()) { r += DR[h]; c += DC[h]; } else addW(r, c, h);
+      if (++steps > S.R * S.C * 6) { outer(); steps = 0; }
+    }
+  }
+  function speedRun() {
+    flood(false, true); if (D[r][c] >= 9999) flood(false, false);
+    for (let i = 0; i < S.R * S.C * 2 && !isGoal(r, c); i++) {
+      const d = best(); if (d < 0) break;
+      turnTo(d);
+      if (forwardCell()) { r += DR[h]; c += DC[h]; } else { addW(r, c, h); flood(false, false); }
+    }
+  }
+  let result;
+  try {
+    outer();
+    if (runMode() === 0) {
+      R.ph = "path"; loadApp();
+      const p = solve(), path = p ? pathLetters(p) : "";
+      if (!path) { R.ph = "search"; explore(false); }
+      for (const ch of path) {
+        turnTo(LET.indexOf(ch));
+        if (!forwardCell()) { marks.push({ t: R.t, msg: "unexpected wall: searching" }); R.ph = "search"; explore(false); break; }
+        r += DR[h]; c += DC[h];
+      }
+    } else {
+      R.ph = "search"; explore(false); marks.push({ t: R.t, msg: "goal found" });
+      R.ph = "return"; explore(true); turnTo(S.start.h);
+      R.ph = "speed run"; const ts = R.t; speedRun(); marks.push({ t: R.t, msg: "speed run " + ((R.t - ts) / 1000).toFixed(1) + " s" });
+    }
+    drv(0, 0); step(200);
+    const at = poseCell(R), ok = isGoal(at.r, at.c);
+    result = ok ? { ok: true, msg: (runMode() ? "Search, return and speed run done: " + marks.map((m) => m.msg).slice(-1)[0] + ", " : "Reached the goal in ") + (R.t / 1000).toFixed(1) + " s total" }
+      : { bad: true, msg: "Program ended away from the goal (row " + at.r + ", column " + at.c + ")" };
+  } catch (e) {
+    result = e && e.msg ? e : { bad: true, msg: "Error: " + (e && e.message ? e.message : e) };
+  }
+  if (record) { maps.push(W.map((row) => Uint8Array.from(row))); frames.push({ t: R.t, x: R.x, y: R.y, th: R.th, ph: R.ph, m: maps.length - 1 }); }
+  return { frames, maps, result };
+}
+function pathLetters(p) {
+  let s = "";
+  for (let i = 1; i < p.length; i++) { const dr = p[i][0] - p[i - 1][0], dc = p[i][1] - p[i - 1][1]; s += dr < 0 ? "N" : dc > 0 ? "E" : dr > 0 ? "S" : "W"; }
+  return s;
+}
+function runSim() {
+  stopPlay();
+  const out = simulate(true);
+  S.frames = out.frames; S.maps = out.maps; S.result = out.result; S.idx = 0;
+  $("scrub").max = Math.max(0, S.frames.length - 1); $("scrub").value = 0;
+  play();
+}
+function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
+function play() {
+  if (!S.frames.length) return;
+  S.playing = true; let last = performance.now();
+  const tick = (now) => {
+    if (!S.playing) return;
+    S.idx += (now - last) / 20 * +$("pspd").value; last = now;
+    if (S.idx >= S.frames.length - 1) { S.idx = S.frames.length - 1; S.playing = false; }
+    $("scrub").value = Math.floor(S.idx); draw();
+    if (S.playing) S.raf = requestAnimationFrame(tick); else showResult();
+  };
+  S.raf = requestAnimationFrame(tick);
+}
+function showResult() { if (S.result) setStatus(S.result.msg, S.result.ok ? "ok" : "bad"); }
+function stopPlay() { S.playing = false; cancelAnimationFrame(S.raf); }
+function resetRun() { stopPlay(); S.frames = []; S.maps = []; S.idx = 0; S.result = null; $("scrub").max = 0; setStatus("Ready"); draw(); }
+
+/* ---------- picture: straighten, crop, read the grid ---------- */
+function straighten(src) {
+  const Wd = src.width, Hd = src.height, px = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, Wd, Hd).data;
+  const g = new Uint8Array(Wd * Hd);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
+  if ($("lightWalls").checked) for (let i = 0; i < g.length; i++) g[i] = 255 - g[i];
+  const thr = otsu(g), m = new Uint8Array(Wd * Hd);
+  let fr = 0, fg = 0, fb = 0, fn = 0;
+  for (let i = 0; i < g.length; i++) { if (g[i] < thr) m[i] = 1; else { fr += px[i * 4]; fg += px[i * 4 + 1]; fb += px[i * 4 + 2]; fn++; } }
+  const seenM = new Uint8Array(Wd * Hd), st = new Int32Array(Wd * Hd);
+  let bestPts = null, bestN = 0, innerPts = null, innerN = 0;
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || seenM[i]) continue;
+    let sp = 0, n = 0, touch = false; const rows = new Map();
+    st[sp++] = i; seenM[i] = 1;
+    while (sp) {
+      const k = st[--sp], x = k % Wd, y = (k - x) / Wd; n++;
+      if (x === 0 || y === 0 || x === Wd - 1 || y === Hd - 1) touch = true;
+      const e = rows.get(y); if (!e) rows.set(y, [x, x]); else { if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
+      if (x > 0 && m[k - 1] && !seenM[k - 1]) { seenM[k - 1] = 1; st[sp++] = k - 1; }
+      if (x < Wd - 1 && m[k + 1] && !seenM[k + 1]) { seenM[k + 1] = 1; st[sp++] = k + 1; }
+      if (y > 0 && m[k - Wd] && !seenM[k - Wd]) { seenM[k - Wd] = 1; st[sp++] = k - Wd; }
+      if (y < Hd - 1 && m[k + Wd] && !seenM[k + Wd]) { seenM[k + Wd] = 1; st[sp++] = k + Wd; }
+    }
+    if (n < 60) continue;
+    const pts = []; rows.forEach((e, y) => { pts.push([e[0], y], [e[1], y]); });
+    if (n > bestN) { bestN = n; bestPts = pts; }
+    if (!touch && n > innerN) { innerN = n; innerPts = pts; }
+  }
+  const P = innerPts && innerN > 400 ? innerPts : bestPts;
+  if (!P || P.length < 8) return src;
+  const hl = hull(P); let bestA = Infinity, ang = 0;
+  for (let i = 0; i < hl.length; i++) {
+    const a = hl[i], b = hl[(i + 1) % hl.length], t = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(t), s = Math.sin(t);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p of hl) { const u = p[0] * c + p[1] * s, v = -p[0] * s + p[1] * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    if ((u1 - u0) * (v1 - v0) < bestA) { bestA = (u1 - u0) * (v1 - v0); ang = t; }
+  }
+  ang = ((ang % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); if (ang > Math.PI / 4) ang -= Math.PI / 2;
+  if (Math.abs(ang) < 0.008) return src;
+  const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang)), nw = Math.round(Wd * ca + Hd * sa), nh = Math.round(Wd * sa + Hd * ca);
+  const cv = document.createElement("canvas"); cv.width = nw; cv.height = nh;
+  const x = cv.getContext("2d", { willReadFrequently: true });
+  x.fillStyle = fn ? "rgb(" + Math.round(fr / fn) + "," + Math.round(fg / fn) + "," + Math.round(fb / fn) + ")" : "#fff"; x.fillRect(0, 0, nw, nh);
+  x.translate(nw / 2, nh / 2); x.rotate(-ang); x.drawImage(src, -Wd / 2, -Hd / 2);
+  S.tilt = ang;
+  return cv;
+}
+function hull(P) {
+  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function setImage(src) {
+  const k = Math.min(1, 900 / Math.max(src.width, src.height));
+  let cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(src.width * k)); cv.height = Math.max(1, Math.round(src.height * k));
+  cv.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, cv.width, cv.height);
+  S.tilt = 0;
+  if ($("deskew").checked) cv = straighten(cv);
+  S.img = cv; S.thrAuto = true;
+  if (detect(true)) {
+    defaultsStartGoal(); S.pose = null; resetRun();
+    toast("Found a " + S.C + " × " + S.R + " maze" + (S.tilt ? ", straightened by " + (S.tilt * 180 / Math.PI).toFixed(1) + "°" : "") + ". Check the walls, start and goal.");
+  }
+  update();
+}
+function loadFile(file) {
+  if (!file || !/^image\//.test(file.type)) { toast("That file is not a picture. Use a JPG or PNG photo of the maze."); return; }
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => { URL.revokeObjectURL(url); setImage(im); };
+  im.onerror = () => { URL.revokeObjectURL(url); toast("This picture could not be opened. Try a JPG or PNG."); };
+  im.src = url;
+}
+function sampleMaze() {
+  S.img = null; grid(6, 6);
+  for (const [wx, wy, d] of SAMPLE) setWall(5 - wy, wx, [0, 1, 2, 3][d], true);
+  defaultsStartGoal(); S.pose = null; $("cols").value = 6; $("rows").value = 6;
+}
+function rot90() {
+  if (S.img) {
+    const s = S.img, cv = document.createElement("canvas"); cv.width = s.height; cv.height = s.width;
+    const x = cv.getContext("2d", { willReadFrequently: true }); x.translate(cv.width, 0); x.rotate(Math.PI / 2); x.drawImage(s, 0, 0);
+    S.img = cv; if (detect(true)) defaultsStartGoal();
+  } else {
+    const C = S.C, R = S.R, w = [];
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (let d = 0; d < 4; d++) if (wallAt(r, c, d)) w.push([r, c, d]);
+    const goals = [...S.goals].map((k) => k.split(",").map(Number)), st = S.start;
+    grid(R, C);
+    for (const [r, c, d] of w) setWall(c, R - 1 - r, (d + 1) % 4, true);
+    S.start = { r: st.c, c: R - 1 - st.r, h: (st.h + 1) % 4 };
+    S.goals = new Set(goals.map(([r, c]) => c + "," + (R - 1 - r)));
+    $("cols").value = S.C; $("rows").value = S.R;
+  }
+  S.pose = null; resetRun(); update();
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  const cv = $("board"), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  const cs = num("cell"), pad = 22, cp = Math.floor(Math.min(716 / S.C, 716 / S.R)), k = cp / cs;
+  const Wd = cp * S.C + 2 * pad, Hd = cp * S.R + 2 * pad, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(Wd * dpr) || cv.height !== Math.round(Hd * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = Math.round(Hd * dpr); }
+  cv.style.aspectRatio = Wd + " / " + Hd;
+  S.geo = { pad, k, Wd, Hd };
+  const x = cv.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = col("--surface"); x.fillRect(0, 0, Wd, Hd);
+  x.save(); x.translate(pad, pad); x.scale(k, k);
+  x.fillStyle = col("--goal"); x.globalAlpha = 0.22;
+  for (const key of S.goals) { const [r, c] = key.split(",").map(Number); x.fillRect(c * cs, r * cs, cs, cs); }
+  x.globalAlpha = 1;
+  const fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null;
+  if (!fr && runMode() === 0) {
+    const p = solve();
+    if (p) { x.strokeStyle = col("--path"); x.lineWidth = 3 / k; x.setLineDash([8 / k, 6 / k]); x.beginPath();
+      p.forEach(([r, c], i) => { const px = (c + 0.5) * cs, py = (r + 0.5) * cs; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); x.setLineDash([]); }
+  }
+  const B = world(); x.fillStyle = col("--wall"); for (const b of B) x.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+  if (fr && S.maps[fr.m]) {
+    const M = S.maps[fr.m]; x.strokeStyle = col("--start"); x.lineWidth = 4 / k; x.beginPath();
+    for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) {
+      if (M[r][c] & 1) { x.moveTo(c * cs + 8, r * cs + 8); x.lineTo((c + 1) * cs - 8, r * cs + 8); }
+      if (M[r][c] & 8) { x.moveTo(c * cs + 8, r * cs + 8); x.lineTo(c * cs + 8, (r + 1) * cs - 8); }
+      if (M[r][c] & 2) { x.moveTo((c + 1) * cs - 8, r * cs + 8); x.lineTo((c + 1) * cs - 8, (r + 1) * cs - 8); }
+      if (M[r][c] & 4) { x.moveTo(c * cs + 8, (r + 1) * cs - 8); x.lineTo((c + 1) * cs - 8, (r + 1) * cs - 8); }
+    }
+    x.stroke();
+    x.strokeStyle = col("--accent"); x.globalAlpha = 0.7; x.lineWidth = 2.5 / k; x.beginPath();
+    for (let i = 0; i <= Math.floor(S.idx); i += 2) { const f = S.frames[i]; i ? x.lineTo(f.x, f.y) : x.moveTo(f.x, f.y); }
+    x.stroke(); x.globalAlpha = 1;
+  }
+  const p = fr || pose(), reads = readings(B, p);
+  drawRobot(x, p, k, col, reads, !fr);
+  x.restore();
+  showReadings(reads, fr);
+}
+function readings(B, p) { return sensorsOf().map((sn) => ({ k: sn[0], ...sensorRay(B, p, sn) })); }
+function drawRobot(x, p, k, col, reads, handle) {
+  const g = body(), base = num("base");
+  for (const q of reads) {
+    x.strokeStyle = "#E8590C"; x.lineWidth = 1.5 / k; x.beginPath(); x.moveTo(q.ox, q.oy);
+    const d = Math.min(q.d, 1200); x.lineTo(q.ox + Math.cos(q.a) * d, q.oy + Math.sin(q.a) * d); x.stroke();
+  }
+  x.save(); x.translate(p.x, p.y); x.rotate(p.th);
+  x.fillStyle = "#222"; x.fillRect(-28, -base / 2 - 9, 56, 18); x.fillRect(-28, base / 2 - 9, 56, 18);
+  x.fillStyle = isPro() ? "rgba(214,38,28,.88)" : "rgba(242,183,5,.9)";
+  x.beginPath(); x.roundRect ? x.roundRect(-g.bk, -g.hw, g.bk + g.fr, 2 * g.hw, 14) : x.rect(-g.bk, -g.hw, g.bk + g.fr, 2 * g.hw); x.fill();
+  x.fillStyle = "#fff"; x.beginPath(); x.moveTo(g.fr - 8, 0); x.lineTo(g.fr - 34, -16); x.lineTo(g.fr - 34, 16); x.closePath(); x.fill();
+  x.fillStyle = "#1b4f8a";
+  for (const sn of sensorsOf()) { x.save(); x.translate(sn[1], sn[2]); x.rotate(sn[3]); x.fillRect(-6, -14, 12, 28); x.restore(); }
+  if (!isPro() && $("hasCam").checked) { x.fillStyle = "#111"; x.fillRect(g.fr - 30, -22, 22, 44); x.fillStyle = "#3AAEEA"; x.beginPath(); x.arc(g.fr - 19, 0, 7, 0, 7); x.fill(); }
+  if (handle) {
+    x.strokeStyle = col("--start"); x.lineWidth = 2 / k; x.beginPath(); x.moveTo(g.fr, 0); x.lineTo(g.fr + 34, 0); x.stroke();
+    x.fillStyle = col("--start"); x.beginPath(); x.arc(g.fr + 34, 0, 10 / k * 1.2, 0, 7); x.fill();
+  }
+  x.restore();
+}
+function showReadings(reads, fr) {
+  const pro = isPro(), U = pro ? 1 : 10, WALL = num("wall"), unit = pro ? " cm" : " mm", names = { F: "Front", L: "Left", R: "Right" };
+  const st = fr ? poseCell(fr) : S.start, out = [];
+  for (const q of reads) {
+    const v = pro ? (q.d >= 4000 ? 400 : Math.max(2, q.d / 10)) : (q.d >= 2000 ? 2000 : Math.max(40, Math.round(q.d)));
+    const wall = v / U < WALL;
+    out.push('<div class="chip' + (wall ? " on" : "") + '"><b>' + (pro ? r1(v) : v) + unit + "</b><span>" + names[q.k] + (wall ? " · wall" : " · open") + "</span></div>");
+  }
+  out.push('<div class="chip"><b>' + (st.r + 1) + " · " + (st.c + 1) + "</b><span>Row · column, facing " + ["up", "right", "down", "left"][st.h] + "</span></div>");
+  if (fr) out.push('<div class="chip"><b>' + (fr.t / 1000).toFixed(1) + " s</b><span>" + fr.ph + "</span></div>");
+  $("read").innerHTML = out.join("");
+}
+
+/* ---------- program ---------- */
+function genCode() {
+  const pro = isPro(), p = solve(), st = S.start, hasL = $("hasL").checked, hasR = $("hasR").checked, cam = !pro && $("hasCam").checked;
+  const hex = [];
+  for (let r = 0; r < S.R; r++) { let s = ""; for (let c = 0; c < S.C; c++) { let v = 0; for (let d = 0; d < 4; d++) if (wallAt(r, c, d)) v |= 1 << d; s += v.toString(16); } hex.push(s); }
+  const goals = [...S.goals].map((k) => k.split(",").map(Number)), son = ["front"].concat(hasL ? ["left"] : [], hasR ? ["right"] : []);
+  const v = { H: S.R, W: S.C, SR: st.r, SC: st.c, SH: st.h, SHN: ["up", "right", "down", "left"][st.h], PATH: p ? pathLetters(p) : "", MODE: runMode(),
+    GOALTXT: goals.map(([r, c]) => "row " + r + " col " + c).join(", ") || "none", NSONAR: son.length, SONARTXT: son.join(", ") };
+  const f1 = (id) => r1(num(id)).toFixed(1);
+  if (pro) {
+    for (const id of ["M1A", "M1B", "M2A", "M2B", "TF", "EF", "TL", "EL", "TR", "ER"]) v[id] = Math.round(num(id));
+    Object.assign(v, { NG: goals.length, GOALS: goals.map(([r, c]) => "{" + r + ", " + c + "}").join(", "), MAPROWS: hex.map((s) => '  "' + s + '",').join("\n"),
+      SPD: Math.round(num("spd")), TSPD: Math.round(num("tspd")), MSC: Math.round(num("msc")), MS90: Math.round(num("ms90")), WALL: f1("wall"), FSTOP: f1("fstop"),
+      SIDE: f1("side"), KP: f1("kp"), KD: f1("kd"), TRIM: Math.round(num("trim")), HASL: String(hasL), HASR: String(hasR) });
+  } else {
+    const port = (id) => $(id).value;
+    Object.assign(v, { LM: port("pLM"), RM: port("pRM"), FE: port("pFE"), LE: hasL ? "Port." + port("pLE") : "None", RE: hasR ? "Port." + port("pRE") : "None",
+      HP: cam ? "Port." + port("pHP") : "None", HPOW: $("hpow").value, CAMTXT: cam ? "port " + port("pHP") + ", power " + ($("hpow").value === "0" ? "own battery" : "cable pin " + $("hpow").value) : "not used",
+      GOALS: goals.map(([r, c]) => "(" + r + ", " + c + ")").join(", "), MAPROWS: hex.map((s) => '    "' + s + '",').join("\n"),
+      CELL: Math.round(num("cell")), WHEEL: Math.round(num("wheel")), AXLE: Math.round(num("base")), VS: Math.round(num("vs")), VT: Math.round(num("vt")),
+      WALLMM: Math.round(num("wall") * 10), FSTOPMM: Math.round(num("fstop") * 10), SIDEMM: Math.round(num("side") * 10), KP: r1(num("kps")) });
+  }
+  return $(pro ? "tplPro" : "tplSpike").textContent.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v ? String(v[k]) : m));
+}
+function warnings() {
+  const w = [], cs = num("cell"), wt = num("wallT"), g = body(), room = cs / 2 - wt / 2, pro = isPro();
+  if (!solve()) w.push("No way from the start to the goal on this map. In path mode the robot will search instead.");
+  if (2 * g.hw > cs - wt - 20) w.push("The robot is too wide for the corridors.");
+  if (Math.hypot(Math.max(g.fr, g.bk), g.hw) > room) w.push("The robot is too long to turn in a cell: its corners hit the walls.");
+  if (num("fstop") < (pro ? 2 : 4)) w.push("Front stop is " + num("fstop") + " cm: too close for the " + (pro ? "HC-SR04 (2 cm minimum)" : "SPIKE sensor (about 4 cm minimum)") + ". Move the sensor back.");
+  if (!$("hasL").checked && !$("hasR").checked) w.push("Front sensor only: the robot turns to look left and right in every cell. On the MOTION 2350 Pro the timed turns drift with no side walls to steer by: fit side sensors for long searches.");
+  if (S.manualCal) w.push("Calibration was changed by hand. Press Auto-calibrate to work it out again.");
+  return w;
+}
+const HOW = {
+  pro: ["Arduino IDE → Boards Manager: install <b>Raspberry Pi Pico/RP2040/RP2350</b> by Earle Philhower. Board: <b>Cytron MOTION 2350 Pro</b> (or Generic RP2350).",
+    "Wire the left motor to M1, the right motor to M2, the ultrasonic sensors to the pins set above (5 V sensors need a divider on ECHO).",
+    "Paste the sketch and upload. First set <code>TEST_MODE 1</code> (one cell) and <code>2</code> (90° turn) and tune <code>MS_PER_CELL</code> and <code>MS_PER_90</code>. <code>TEST_MODE 3</code> prints the sensors.",
+    "Put the robot on the start facing the way it faces here, set <code>TEST_MODE 0</code>, press button <b>GP20</b>. Three beeps = goal."],
+  spike: ["Open <a href=\"https://code.pybricks.com\" target=\"_blank\" rel=\"noopener\">code.pybricks.com</a> in Chrome or Edge and connect the hub.",
+    "Paste the program. First run with <code>CALIBRATE = True</code> to check the sensor readings.",
+    "Set <code>CALIBRATE = False</code>, put the robot on the start facing the way it faces here and press ▶. Press <b>Y</b> if Pybricks asks about port power (HuskyLens).",
+    "Green light and three beeps = goal. RIGHT button runs again, CENTER ends the program."],
+};
+function update() {
+  keepStartGoal();
+  if ($("autofit").checked) { const g = body(), need = Math.ceil(2 * Math.hypot(Math.max(g.fr, g.bk), g.hw) + num("wallT") + 50); if (num("cell") < need) { $("cell").value = need; S.pose = null; } }
+  if (!S.manualCal) autoCal(true);
+  S.code = genCode();
+  const pro = isPro();
+  $("code").textContent = S.code;
+  $("codeTitle").textContent = pro ? "Arduino sketch for the MOTION 2350 Pro" : "Pybricks program for SPIKE Prime";
+  $("pinTitle").textContent = pro ? "Pins" : "Ports";
+  $("dlBtn").textContent = pro ? "Download .ino" : "Download .py";
+  $("codeInfo").textContent = S.code.split("\n").length + " lines · " + S.R + " × " + S.C + " maze · " + (runMode() ? "search mode" : "path mode");
+  $("how").innerHTML = HOW[S.bot].map((s) => "<li>" + s + "</li>").join("");
+  $("warns").innerHTML = warnings().map((s) => "<li>" + s + "</li>").join("");
+  $("calHint").textContent = pro ? "Front stop and side readings come from the cell size and sensor places; ms values from the speed. Tune ms on the real robot." : "Distances go into the program in mm. SPIKE drives by its wheel encoders and gyro, so no timing values are needed.";
+  document.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== S.bot; });
+  document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bot === S.bot)));
+  draw(); save();
+}
+
+/* ---------- save / restore ---------- */
+function save() {
+  try {
+    const o = { bot: S.bot, mode: runMode(), snap: $("snap").checked, autofit: $("autofit").checked, hasL: $("hasL").checked, hasR: $("hasR").checked, hasCam: $("hasCam").checked, hpow: $("hpow").value,
+      manualCal: S.manualCal, f: {}, maze: { C: S.C, R: S.R, V: S.V, Hz: S.Hz, goals: [...S.goals], start: S.start, pose: S.pose } };
+    for (const f of F) o.f[f[0]] = $(f[0]).value;
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch (e) { /* not saved */ }
+}
+function restore() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { o = null; }
+  if (!o || !o.maze || !Array.isArray(o.maze.V)) return false;
+  S.bot = o.bot === "spike" ? "spike" : "pro";
+  const m = document.querySelector('input[name="mode"][value="' + (o.mode ? 1 : 0) + '"]'); if (m) m.checked = true;
+  for (const k of ["snap", "autofit", "hasL", "hasR", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
+  if (o.hpow) $("hpow").value = o.hpow;
+  for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
+  S.manualCal = !!o.manualCal;
+  grid(o.maze.C, o.maze.R); S.V = o.maze.V; S.Hz = o.maze.Hz; S.goals = new Set(o.maze.goals); S.start = o.maze.start; S.pose = o.maze.pose || null;
+  $("cols").value = S.C; $("rows").value = S.R;
+  return true;
+}
+
+/* ---------- events ---------- */
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  S.mode = b.dataset.mode; document.querySelectorAll("[data-mode]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+}));
+document.querySelectorAll("[data-bot]").forEach((b) => b.addEventListener("click", () => { S.bot = b.dataset.bot; resetRun(); update(); }));
+document.querySelectorAll('input[name="mode"], #hasL, #hasR, #hasCam, #hpow, #snap, #autofit').forEach((el) => el.addEventListener("change", () => { resetRun(); update(); }));
+for (const f of F) $(f[0]).addEventListener("change", () => { if (f[4] === "c") S.manualCal = true; if (f[0] === "cell") S.pose = null; resetRun(); update(); });
+$("calBtn").addEventListener("click", () => { autoCal(false); resetRun(); update(); });
+$("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").hidden = false; });
+drop.addEventListener("dragleave", () => { $("dropzone").hidden = true; });
+drop.addEventListener("drop", (e) => { e.preventDefault(); $("dropzone").hidden = true; loadFile(e.dataTransfer.files[0]); });
+$("sampleBtn").addEventListener("click", () => { sampleMaze(); resetRun(); update(); });
+$("blankBtn").addEventListener("click", () => { S.img = null; grid(+$("cols").value || 6, +$("rows").value || 6); defaultsStartGoal(); S.pose = null; resetRun(); update(); });
+$("rotBtn").addEventListener("click", rot90);
+$("autoBtn").addEventListener("click", () => { S.thrAuto = true; if (detect(true)) { defaultsStartGoal(); S.pose = null; } resetRun(); update(); });
+$("thr").addEventListener("input", () => { S.thrAuto = false; S.thr = +$("thr").value; if (S.img) detect(false); resetRun(); update(); });
+["cols", "rows"].forEach((id) => $(id).addEventListener("change", () => {
+  const C = Math.max(2, Math.min(16, +$("cols").value || 6)), R = Math.max(2, Math.min(16, +$("rows").value || 6));
+  if (S.img) { grid(C, R); detect(false); } else grid(C, R);
+  keepStartGoal(); S.pose = null; resetRun(); update();
+}));
+$("lightWalls").addEventListener("change", () => { if (S.img) { detect(true); defaultsStartGoal(); S.pose = null; } resetRun(); update(); });
+$("runBtn").addEventListener("click", runSim);
+$("stopBtn").addEventListener("click", () => { stopPlay(); setStatus("Paused"); });
+$("resetBtn").addEventListener("click", resetRun);
+$("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); if (S.idx >= S.frames.length - 1) showResult(); });
+const cvb = $("board");
+function toMM(e) { const b = cvb.getBoundingClientRect(), g = S.geo; return [((e.clientX - b.left) / b.width * g.Wd - g.pad) / g.k, ((e.clientY - b.top) / b.height * g.Hd - g.pad) / g.k]; }
+function local(p, x, y) { const c = Math.cos(p.th), s = Math.sin(p.th), dx = x - p.x, dy = y - p.y; return [dx * c + dy * s, -dx * s + dy * c]; }
+cvb.addEventListener("pointerdown", (e) => {
+  if (!S.geo) return;
+  const [x, y] = toMM(e), p = pose(), g = body(), [u, v] = local(p, x, y), tol = 14 / S.geo.k;
+  if (S.frames.length) resetRun();
+  if (Math.hypot(u - g.fr - 34, v) < tol + 6) { S.drag = { rot: true }; cvb.setPointerCapture(e.pointerId); return; }
+  if (u > -g.bk - tol && u < g.fr + tol && Math.abs(v) < g.hw + tol) { S.drag = { dx: x - p.x, dy: y - p.y }; cvb.setPointerCapture(e.pointerId); return; }
+  const cs = num("cell"), cu = x / cs, cv = y / cs;
+  if (cu < 0 || cv < 0 || cu > S.C || cv > S.R) return;
+  if (S.mode === "goal") {
+    const key = Math.min(S.R - 1, Math.floor(cv)) + "," + Math.min(S.C - 1, Math.floor(cu));
+    if (S.goals.has(key)) { if (S.goals.size > 1) S.goals.delete(key); } else S.goals.add(key);
+  } else {
+    const du = Math.abs(cu - Math.round(cu)), dv = Math.abs(cv - Math.round(cv));
+    if (Math.min(du, dv) > 0.3) return;
+    if (du < dv) { const c = Math.round(cu), r = Math.floor(cv); if (c > 0 && c < S.C && r >= 0 && r < S.R) setWall(r, c - 1, 1, !wallAt(r, c - 1, 1)); }
+    else { const r = Math.round(cv), c = Math.floor(cu); if (r > 0 && r < S.R && c >= 0 && c < S.C) setWall(r - 1, c, 2, !wallAt(r - 1, c, 2)); }
+  }
+  update();
+});
+cvb.addEventListener("pointermove", (e) => {
+  if (!S.drag) return;
+  const [x, y] = toMM(e), p = pose();
+  if (S.drag.rot) p.th = Math.atan2(y - p.y, x - p.x);
+  else { p.x = Math.max(0, Math.min(S.C * num("cell"), x - S.drag.dx)); p.y = Math.max(0, Math.min(S.R * num("cell"), y - S.drag.dy)); }
+  S.start = poseCell(p); draw();
+});
+cvb.addEventListener("pointerup", () => {
+  if (!S.drag) return;
+  S.drag = null; const p = pose(); S.start = poseCell(p);
+  if ($("snap").checked) S.pose = cellPose(S.start.r, S.start.c, S.start.h);
+  update();
+});
+let downloads = null;
+const inClaude = !!(window.claude && typeof window.claude.use === "function");
+if (inClaude) window.claude.use("downloads").then((d) => { downloads = d; }).catch(() => { downloads = null; });
+$("dlBtn").addEventListener("click", () => {
+  const name = isPro() ? "maze_runner.ino" : "maze_runner_spike.py";
+  if (inClaude) {
+    if (!downloads) { toast("Saving files is not available here. Use Copy code."); return; }
+    downloads.save({ filename: name.replace(/\.\w+$/, ".zip"), data: makeZip(name, S.code) })
+      .then(() => toast("Saved. " + name + " is inside the zip.")).catch((e) => toast(e && e.code === "declined" ? "Download cancelled." : "Could not save here. Use Copy code."));
+    return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.code], { type: "text/plain" })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Downloaded " + name);
+});
+$("copyBtn").addEventListener("click", () => {
+  const sel = () => { const r = document.createRange(); r.selectNodeContents($("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Program selected. Press Ctrl+C to copy it."); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(S.code).then(() => toast("Copied.")).catch(sel); else sel();
+});
+window.addEventListener("resize", draw);
+window.__maze = { S, simulate, runSim, update, setImage, genCode, autoCal, world, pose, poseCell, cellPose };
+if (!restore()) sampleMaze();
+update();
+})();
+</script>
+
+</body></html>
