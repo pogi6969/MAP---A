@@ -78,8 +78,10 @@
         <label class="check"><input type="checkbox" checked disabled> Front ultrasonic</label>
         <label class="check"><input id="hasL" type="checkbox" checked> Left ultrasonic</label>
         <label class="check"><input id="hasR" type="checkbox" checked> Right ultrasonic</label>
-        <label class="check" data-only="pro"><input id="hasFL" type="checkbox"> Front-left ultrasonic (angled)</label>
-        <label class="check" data-only="pro"><input id="hasFR" type="checkbox"> Front-right ultrasonic (angled)</label>
+        <label class="check" data-only="pro"><input id="hasFL22" type="checkbox"> Front-left ultrasonic at 22.5°</label>
+        <label class="check" data-only="pro"><input id="hasFR22" type="checkbox"> Front-right ultrasonic at 22.5°</label>
+        <label class="check" data-only="pro"><input id="hasFL45" type="checkbox"> Front-left ultrasonic at 45°</label>
+        <label class="check" data-only="pro"><input id="hasFR45" type="checkbox"> Front-right ultrasonic at 45°</label>
         <label class="check" data-only="spike"><input id="hasCam" type="checkbox"> HuskyLens camera (colour ID 1 = goal card, ID 2 = obstacle)</label>
         <p class="hint">No side sensor? The robot turns and looks with the front sensor. Slower, still works.</p>
       </div>
@@ -147,16 +149,17 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = fals
 const F = [   // id, label, default, robot ("" = both), group
   ["cell", "Cell size", 250, "", "m"], ["wallT", "Wall thickness", 12, "", "m"], ["rw", "Robot width", 120, "", "m"],
   ["rl", "Robot length", 150, "", "m"], ["axf", "Axle to robot front", 95, "", "m"], ["base", "Wheel to wheel", 110, "", "m"],
-  ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"], ["dofs", "Diagonal sensor out from centre", 35, "pro", "m"], ["dang", "Diagonal sensor angle (°)", 22.5, "pro", "m"],
+  ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"], ["dofs", "Diagonal sensor out from centre", 35, "pro", "m"],
   ["vmax", "Top speed at PWM 255 (mm/s)", 600, "pro", "s"], ["spd", "Drive PWM", 150, "pro", "s"], ["tspd", "Turn PWM", 130, "pro", "s"],
   ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Turn rate (°/s)", 180, "spike", "s"],
   ["msc", "ms per cell", 700, "pro", "c"], ["ms90", "ms per 90° turn", 300, "pro", "c"], ["wall", "Wall if closer than (cm)", 18, "", "c"],
-  ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["diag", "Diagonal when centred (cm)", 10, "pro", "c"], ["kp", "Steering KP", 6, "pro", "c"],
+  ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["diag22", "22.5° sensor when centred (cm)", 27, "pro", "c"], ["diag45", "45° sensor when centred (cm)", 12, "pro", "c"], ["kp", "Steering KP", 6, "pro", "c"],
   ["kps", "Steering KP", 1.5, "spike", "c"], ["kd", "Steering KD", 3, "pro", "c"], ["trim", "Trim (+ if it drifts left)", 0, "pro", "c"],
   ["M1A", "M1A (left)", 8, "pro", "p"], ["M1B", "M1B (left)", 9, "pro", "p"], ["M2A", "M2A (right)", 10, "pro", "p"], ["M2B", "M2B (right)", 11, "pro", "p"],
   ["TF", "Front TRIG", 2, "pro", "p"], ["EF", "Front ECHO", 3, "pro", "p"], ["TL", "Left TRIG", 4, "pro", "p"], ["EL", "Left ECHO", 5, "pro", "p"],
   ["TR", "Right TRIG", 6, "pro", "p"], ["ER", "Right ECHO", 7, "pro", "p"],
-  ["TFL", "Front-left TRIG", 0, "pro", "p"], ["EFL", "Front-left ECHO", 1, "pro", "p"], ["TFR", "Front-right TRIG", 26, "pro", "p"], ["EFR", "Front-right ECHO", 27, "pro", "p"],
+  ["TFL22", "Front-left 22.5° TRIG", 0, "pro", "p"], ["EFL22", "Front-left 22.5° ECHO", 1, "pro", "p"], ["TFR22", "Front-right 22.5° TRIG", 26, "pro", "p"], ["EFR22", "Front-right 22.5° ECHO", 27, "pro", "p"],
+  ["TFL45", "Front-left 45° TRIG", 16, "pro", "p"], ["EFL45", "Front-left 45° ECHO", 17, "pro", "p"], ["TFR45", "Front-right 45° TRIG", 18, "pro", "p"], ["EFR45", "Front-right 45° ECHO", 19, "pro", "p"],
   ["pLM", "Left motor", "B", "spike", "p"], ["pRM", "Right motor", "E", "spike", "p"], ["pFE", "Front sensor", "C", "spike", "p"],
   ["pLE", "Left sensor", "D", "spike", "p"], ["pRE", "Right sensor", "A", "spike", "p"], ["pHP", "HuskyLens", "F", "spike", "p"],
 ];
@@ -177,7 +180,7 @@ const vPwm = (p) => { const a = Math.min(255, Math.abs(p)); return Math.sign(p) 
 
 function autoCal(quiet) {
   const cs = num("cell"), wt = num("wallT"), fstop = (cs / 2 - wt / 2 - num("fofs")) / 10, side = (cs / 2 - wt / 2 - num("sofs")) / 10;
-  $("fstop").value = r1(fstop); $("side").value = r1(side); $("diag").value = r1(Math.min((cs / 2 - wt / 2 - num("dofs")) / Math.sin(num("dang") * Math.PI / 180), 1500) / 10); $("wall").value = r1(Math.max(fstop, side) + cs / 20);
+  $("fstop").value = r1(fstop); $("side").value = r1(side); const lat = cs / 2 - wt / 2 - num("dofs"); $("diag22").value = r1(lat / Math.sin(Math.PI / 8) / 10); $("diag45").value = r1(lat / Math.sin(Math.PI / 4) / 10); $("wall").value = r1(Math.max(fstop, side) + cs / 20);
   const v = vPwm(num("spd")), vt = vPwm(num("tspd"));
   if (v > 0) $("msc").value = Math.round(cs / v * 1000);
   if (vt > 0) $("ms90").value = Math.round(Math.PI / 4 * num("base") / vt * 1000);
@@ -215,9 +218,11 @@ function sensorsOf() {
   if ($("hasL").checked) L.push(["L", 20, -s, -Math.PI / 2]);
   if ($("hasR").checked) L.push(["R", 20, s, Math.PI / 2]);
   const d = num("dofs"), fx = num("fofs") - 8;
-  const da = num("dang") * Math.PI / 180;
-  if (isPro() && $("hasFL").checked) L.push(["FL", fx, -d, -da]);
-  if (isPro() && $("hasFR").checked) L.push(["FR", fx, d, da]);
+  for (const [k, deg] of [["22", 22.5], ["45", 45]]) {
+    const a = deg * Math.PI / 180;
+    if (isPro() && $("hasFL" + k).checked) L.push(["FL" + k, fx, -d, -a]);
+    if (isPro() && $("hasFR" + k).checked) L.push(["FR" + k, fx, d, a]);
+  }
   return L;
 }
 function sensorRay(B, p, sn) {
@@ -253,7 +258,7 @@ function pose() { if (!S.pose) S.pose = cellPose(S.start.r, S.start.c, S.start.h
 /* ---------- simulation: the same steps as the generated program ---------- */
 function simulate(record) {
   const pro = isPro(), B = world(), g = body(), base = num("base"), sens = sensorsOf(), U = pro ? 1 : 10;
-  const hasL = $("hasL").checked, hasR = $("hasR").checked, cs = num("cell"), hasFL = pro && $("hasFL").checked, hasFR = pro && $("hasFR").checked, DW = num("diag") * 1.5;
+  const hasL = $("hasL").checked, hasR = $("hasR").checked, cs = num("cell"), D22 = num("diag22") * 1.5, D45 = num("diag45") * 1.5, has = (k) => pro && $("has" + k).checked;
   const WALL = num("wall") * U, FST = num("fstop") * U, SIDE = num("side") * U, HYS = 4 * U, MAXR = pro ? 400 : 2000;
   const SPEED = num("spd"), TS = num("tspd"), MSC = num("msc"), MS90 = num("ms90"), KP = num("kp"), KD = num("kd"), TRIM = num("trim");
   const VS = num("vs"), VT = num("vt"), KPS = num("kps");
@@ -306,8 +311,8 @@ function simulate(record) {
       const t0 = R.t; let le = null, lt = R.t;
       while (R.t - t0 < MSC) {
         const f = rd("F"); if (f < FST) break;
-        const l = hasL ? rd("L") : 400, rr = hasR ? rd("R") : 400, dl = hasFL ? rd("FL") : 400, dr = hasFR ? rd("FR") : 400; let e = 0;
-        if (dl < DW && dr < DW) e = (dr - dl) * Math.sin(num("dang") * Math.PI / 180) / 2; else if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+        const l = hasL ? rd("L") : 400, rr = hasR ? rd("R") : 400, a45 = has("FL45") ? rd("FL45") : 400, b45 = has("FR45") ? rd("FR45") : 400, u22 = !(has("FL45") && has("FR45")), a22 = u22 && has("FL22") ? rd("FL22") : 400, b22 = u22 && has("FR22") ? rd("FR22") : 400; let e = 0;
+        if (a45 < D45 && b45 < D45) e = (b45 - a45) * 0.7071 / 2; else if (a22 < D22 && b22 < D22) e = (b22 - a22) * 0.3827 / 2; else if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
         const de = le === null || R.t === lt ? 0 : Math.max(-5, Math.min(5, (e - le) * 1000 / (R.t - lt))); le = e; lt = R.t;
         const s = Math.trunc(KP * e + KD * de); drv(SPEED + TRIM + s, SPEED - TRIM - s);
       }
@@ -607,11 +612,11 @@ function drawRobot(x, p, k, col, reads, handle) {
   x.restore();
 }
 function showReadings(reads, fr) {
-  const pro = isPro(), U = pro ? 1 : 10, WALL = num("wall"), unit = pro ? " cm" : " mm", names = { F: "Front", L: "Left", R: "Right", FL: "Front-left", FR: "Front-right" };
+  const pro = isPro(), U = pro ? 1 : 10, WALL = num("wall"), unit = pro ? " cm" : " mm", names = { F: "Front", L: "Left", R: "Right", FL22: "Front-left 22.5°", FR22: "Front-right 22.5°", FL45: "Front-left 45°", FR45: "Front-right 45°" };
   const st = fr ? poseCell(fr) : S.start, out = [];
   for (const q of reads) {
     const v = pro ? (q.d >= 4000 ? 400 : Math.max(2, q.d / 10)) : (q.d >= 2000 ? 2000 : Math.max(40, Math.round(q.d)));
-    const wall = q.k.length > 1 ? v / U < num("diag") * 1.5 : v / U < WALL;
+    const wall = q.k.length > 1 ? v / U < num("diag" + q.k.slice(2)) * 1.5 : v / U < WALL;
     out.push('<div class="chip' + (wall ? " on" : "") + '"><b>' + (pro ? r1(v) : v) + unit + "</b><span>" + names[q.k] + (wall ? " · wall" : " · open") + "</span></div>");
   }
   out.push('<div class="chip"><b>' + (st.r + 1) + " · " + (st.c + 1) + "</b><span>Row · column, facing " + ["up", "right", "down", "left"][st.h] + "</span></div>");
@@ -624,15 +629,15 @@ function genCode() {
   const pro = isPro(), p = solve(), st = S.start, hasL = $("hasL").checked, hasR = $("hasR").checked, cam = !pro && $("hasCam").checked;
   const hex = [];
   for (let r = 0; r < S.R; r++) { let s = ""; for (let c = 0; c < S.C; c++) { let v = 0; for (let d = 0; d < 4; d++) if (wallAt(r, c, d)) v |= 1 << d; s += v.toString(16); } hex.push(s); }
-  const goals = [...S.goals].map((k) => k.split(",").map(Number)), fl = pro && $("hasFL").checked, fr = pro && $("hasFR").checked, son = ["front"].concat(hasL ? ["left"] : [], hasR ? ["right"] : [], fl ? ["front-left"] : [], fr ? ["front-right"] : []);
+  const goals = [...S.goals].map((k) => k.split(",").map(Number)), hd = (k) => pro && $("has" + k).checked, son = ["front"].concat(hasL ? ["left"] : [], hasR ? ["right"] : [], ["FL22", "FR22", "FL45", "FR45"].filter(hd).map((k) => (k[1] === "L" ? "front-left " : "front-right ") + (k.endsWith("22") ? "22.5" : "45") + " deg"));
   const v = { H: S.R, W: S.C, SR: st.r, SC: st.c, SH: st.h, SHN: ["up", "right", "down", "left"][st.h], PATH: p ? pathLetters(p) : "", MODE: runMode(),
     GOALTXT: goals.map(([r, c]) => "row " + r + " col " + c).join(", ") || "none", NSONAR: son.length, SONARTXT: son.join(", ") };
   const f1 = (id) => r1(num(id)).toFixed(1);
   if (pro) {
-    for (const id of ["M1A", "M1B", "M2A", "M2B", "TF", "EF", "TL", "EL", "TR", "ER", "TFL", "EFL", "TFR", "EFR"]) v[id] = Math.round(num(id));
+    for (const id of ["M1A", "M1B", "M2A", "M2B", "TF", "EF", "TL", "EL", "TR", "ER", "TFL22", "EFL22", "TFR22", "EFR22", "TFL45", "EFL45", "TFR45", "EFR45"]) v[id] = Math.round(num(id));
     Object.assign(v, { NG: goals.length, GOALS: goals.map(([r, c]) => "{" + r + ", " + c + "}").join(", "), MAPROWS: hex.map((s) => '  "' + s + '",').join("\n"),
       SPD: Math.round(num("spd")), TSPD: Math.round(num("tspd")), MSC: Math.round(num("msc")), MS90: Math.round(num("ms90")), WALL: f1("wall"), FSTOP: f1("fstop"),
-      SIDE: f1("side"), KP: f1("kp"), KD: f1("kd"), TRIM: Math.round(num("trim")), HASL: String(hasL), HASR: String(hasR), HASFL: String(fl), HASFR: String(fr), DIAG: f1("diag"), DANG: f1("dang") });
+      SIDE: f1("side"), KP: f1("kp"), KD: f1("kd"), TRIM: Math.round(num("trim")), HASL: String(hasL), HASR: String(hasR), HASFL22: String(hd("FL22")), HASFR22: String(hd("FR22")), HASFL45: String(hd("FL45")), HASFR45: String(hd("FR45")), DIAG22: f1("diag22"), DIAG45: f1("diag45") });
   } else {
     const port = (id) => $(id).value;
     Object.assign(v, { LM: port("pLM"), RM: port("pRM"), FE: port("pFE"), LE: hasL ? "Port." + port("pLE") : "None", RE: hasR ? "Port." + port("pRE") : "None",
@@ -649,6 +654,7 @@ function warnings() {
   if (2 * g.hw > cs - wt - 20) w.push("The robot is too wide for the corridors.");
   if (Math.hypot(Math.max(g.fr, g.bk), g.hw) > room) w.push("The robot is too long to turn in a cell: its corners hit the walls.");
   if (num("fstop") < (pro ? 2 : 4)) w.push("Front stop is " + num("fstop") + " cm: too close for the " + (pro ? "HC-SR04 (2 cm minimum)" : "SPIKE sensor (about 4 cm minimum)") + ". Move the sensor back.");
+  if (isPro() && !$("hasL").checked && !$("hasR").checked && !($("hasFL45").checked && $("hasFR45").checked)) w.push("No left/right sensors and no 45° pair: fit left and right sensors or both 45° sensors to keep the robot centred on long searches.");
   if (!$("hasL").checked && !$("hasR").checked) w.push("Front sensor only: the robot turns to look left and right in every cell. On the MOTION 2350 Pro the timed turns drift with no side walls to steer by: fit side sensors for long searches.");
   if (S.manualCal) w.push("Calibration was changed by hand. Press Auto-calibrate to work it out again.");
   return w;
@@ -685,7 +691,7 @@ function update() {
 /* ---------- save / restore ---------- */
 function save() {
   try {
-    const o = { bot: S.bot, mode: runMode(), snap: $("snap").checked, autofit: $("autofit").checked, hasL: $("hasL").checked, hasR: $("hasR").checked, hasFL: $("hasFL").checked, hasFR: $("hasFR").checked, hasCam: $("hasCam").checked, hpow: $("hpow").value,
+    const o = { bot: S.bot, mode: runMode(), snap: $("snap").checked, autofit: $("autofit").checked, hasL: $("hasL").checked, hasR: $("hasR").checked, hasFL22: $("hasFL22").checked, hasFR22: $("hasFR22").checked, hasFL45: $("hasFL45").checked, hasFR45: $("hasFR45").checked, hasCam: $("hasCam").checked, hpow: $("hpow").value,
       manualCal: S.manualCal, f: {}, maze: { C: S.C, R: S.R, V: S.V, Hz: S.Hz, goals: [...S.goals], start: S.start, pose: S.pose } };
     for (const f of F) o.f[f[0]] = $(f[0]).value;
     localStorage.setItem(KEY, JSON.stringify(o));
@@ -697,7 +703,7 @@ function restore() {
   if (!o || !o.maze || !Array.isArray(o.maze.V)) return false;
   S.bot = o.bot === "spike" ? "spike" : "pro";
   const m = document.querySelector('input[name="mode"][value="' + (o.mode ? 1 : 0) + '"]'); if (m) m.checked = true;
-  for (const k of ["snap", "autofit", "hasL", "hasR", "hasFL", "hasFR", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
+  for (const k of ["snap", "autofit", "hasL", "hasR", "hasFL22", "hasFR22", "hasFL45", "hasFR45", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
   if (o.hpow) $("hpow").value = o.hpow;
   for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
   S.manualCal = !!o.manualCal;
@@ -711,7 +717,7 @@ document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("clic
   S.mode = b.dataset.mode; document.querySelectorAll("[data-mode]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
 }));
 document.querySelectorAll("[data-bot]").forEach((b) => b.addEventListener("click", () => { S.bot = b.dataset.bot; resetRun(); update(); }));
-document.querySelectorAll('input[name="mode"], #hasL, #hasR, #hasFL, #hasFR, #hasCam, #hpow, #snap, #autofit').forEach((el) => el.addEventListener("change", () => { resetRun(); update(); }));
+document.querySelectorAll('input[name="mode"], #hasL, #hasR, #hasFL22, #hasFR22, #hasFL45, #hasFR45, #hasCam, #hpow, #snap, #autofit').forEach((el) => el.addEventListener("change", () => { resetRun(); update(); }));
 for (const f of F) $(f[0]).addEventListener("change", () => { if (f[4] === "c") S.manualCal = true; if (f[0] === "cell") S.pose = null; resetRun(); update(); });
 $("calBtn").addEventListener("click", () => { autoCal(false); resetRun(); update(); });
 $("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });

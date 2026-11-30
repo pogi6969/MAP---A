@@ -20,9 +20,11 @@ const int TRIG_F = {{TF}}, ECHO_F = {{EF}};      // front ultrasonic
 const int TRIG_L = {{TL}}, ECHO_L = {{EL}};      // left ultrasonic
 const int TRIG_R = {{TR}}, ECHO_R = {{ER}};      // right ultrasonic
 const bool HAS_L = {{HASL}}, HAS_R = {{HASR}};   // false = that sensor is not fitted
-const int TRIG_FL = {{TFL}}, ECHO_FL = {{EFL}};  // front-left ultrasonic, pointing DIAG_DEG left of straight ahead
-const int TRIG_FR = {{TFR}}, ECHO_FR = {{EFR}};  // front-right ultrasonic, pointing DIAG_DEG right of straight ahead
-const bool HAS_FL = {{HASFL}}, HAS_FR = {{HASFR}};
+const int TRIG_FL22 = {{TFL22}}, ECHO_FL22 = {{EFL22}};  // front-left ultrasonic, 22.5 degrees left of straight ahead
+const int TRIG_FR22 = {{TFR22}}, ECHO_FR22 = {{EFR22}};  // front-right ultrasonic, 22.5 degrees right
+const int TRIG_FL45 = {{TFL45}}, ECHO_FL45 = {{EFL45}};  // front-left ultrasonic, 45 degrees left
+const int TRIG_FR45 = {{TFR45}}, ECHO_FR45 = {{EFR45}};  // front-right ultrasonic, 45 degrees right
+const bool HAS_FL22 = {{HASFL22}}, HAS_FR22 = {{HASFR22}}, HAS_FL45 = {{HASFL45}}, HAS_FR45 = {{HASFR45}};
 const int BTN = 20, BUZZER = 22;                 // MOTION 2350 Pro: user button GP20, piezo buzzer GP22
 
 // ---------------- MAZE (from the app) ----------------
@@ -45,9 +47,9 @@ const int MS_PER_90 = {{MS90}};         // ms to turn 90 degrees at TURN_SPEED
 const float WALL_CM = {{WALL}};         // side or front reading below this = wall next to this cell
 const float FRONT_STOP_CM = {{FSTOP}};  // distance to a wall ahead when the robot is in the cell centre
 const float SIDE_CM = {{SIDE}};         // side reading when centred between walls
-const float DIAG_DEG = {{DANG}};        // angle of the front-left / front-right sensors
-const float DIAG_CM = {{DIAG}};         // diagonal reading when centred between walls
-const float DIAG_WALL = DIAG_CM * 1.5;  // diagonal reading below this = wall on that side
+const float DIAG22_CM = {{DIAG22}};     // 22.5 degree sensors: reading when centred between walls
+const float DIAG45_CM = {{DIAG45}};     // 45 degree sensors: reading when centred between walls
+const float S22 = 0.3827, S45 = 0.7071; // sin(22.5), sin(45)
 const float KP = {{KP}};                // steering per cm off centre
 const float KD = {{KD}};                // steering per cm/s the robot drifts (keeps it straight)
 const int TRIM = {{TRIM}};              // + if the robot drifts left, - if it drifts right
@@ -103,8 +105,11 @@ bool forwardCell() {                             // one cell: centre between the
     float f = readCm(TRIG_F, ECHO_F);
     if (f < FRONT_STOP_CM) break;
     float l = HAS_L ? readCm(TRIG_L, ECHO_L) : 400, rr = HAS_R ? readCm(TRIG_R, ECHO_R) : 400, e = 0;
-    float dl = HAS_FL ? readCm(TRIG_FL, ECHO_FL) : 400, dr = HAS_FR ? readCm(TRIG_FR, ECHO_FR) : 400;
-    if (dl < DIAG_WALL && dr < DIAG_WALL) e = (dr - dl) * sin(DIAG_DEG * PI / 180.0) / 2;        // both diagonals see walls: centre on them
+    float a45 = HAS_FL45 ? readCm(TRIG_FL45, ECHO_FL45) : 400, b45 = HAS_FR45 ? readCm(TRIG_FR45, ECHO_FR45) : 400;
+    bool use22 = !(HAS_FL45 && HAS_FR45);                              // 22.5 degree pair only steers when there is no 45 degree pair
+    float a22 = use22 && HAS_FL22 ? readCm(TRIG_FL22, ECHO_FL22) : 400, b22 = use22 && HAS_FR22 ? readCm(TRIG_FR22, ECHO_FR22) : 400;
+    if (a45 < DIAG45_CM * 1.5 && b45 < DIAG45_CM * 1.5) e = (b45 - a45) * S45 / 2;        // 45 degree pair sees both walls: centre on it
+    else if (a22 < DIAG22_CM * 1.5 && b22 < DIAG22_CM * 1.5) e = (b22 - a22) * S22 / 2;   // else the 22.5 degree pair
     else if (l < WALL_CM && rr < WALL_CM) e = (rr - l) / 2;          // + = closer to the left wall
     else if (l < WALL_CM) e = SIDE_CM - l;
     else if (rr < WALL_CM) e = rr - SIDE_CM;
@@ -237,8 +242,10 @@ void setup() {
   pinMode(ECHO_F, INPUT);
   if (HAS_L) { pinMode(TRIG_L, OUTPUT); pinMode(ECHO_L, INPUT); }
   if (HAS_R) { pinMode(TRIG_R, OUTPUT); pinMode(ECHO_R, INPUT); }
-  if (HAS_FL) { pinMode(TRIG_FL, OUTPUT); pinMode(ECHO_FL, INPUT); }
-  if (HAS_FR) { pinMode(TRIG_FR, OUTPUT); pinMode(ECHO_FR, INPUT); }
+  if (HAS_FL22) { pinMode(TRIG_FL22, OUTPUT); pinMode(ECHO_FL22, INPUT); }
+  if (HAS_FR22) { pinMode(TRIG_FR22, OUTPUT); pinMode(ECHO_FR22, INPUT); }
+  if (HAS_FL45) { pinMode(TRIG_FL45, OUTPUT); pinMode(ECHO_FL45, INPUT); }
+  if (HAS_FR45) { pinMode(TRIG_FR45, OUTPUT); pinMode(ECHO_FR45, INPUT); }
   pinMode(BTN, INPUT_PULLUP);
 #ifdef ARDUINO_ARCH_RP2040
   analogWriteFreq(20000);                        // quiet motors
@@ -275,8 +282,10 @@ void loop() {
     Serial.print("F "); Serial.print(median3(TRIG_F, ECHO_F));
     if (HAS_L) { Serial.print("  L "); Serial.print(median3(TRIG_L, ECHO_L)); }
     if (HAS_R) { Serial.print("  R "); Serial.print(median3(TRIG_R, ECHO_R)); }
-    if (HAS_FL) { Serial.print("  FL "); Serial.print(median3(TRIG_FL, ECHO_FL)); }
-    if (HAS_FR) { Serial.print("  FR "); Serial.print(median3(TRIG_FR, ECHO_FR)); }
+    if (HAS_FL22) { Serial.print("  FL22 "); Serial.print(median3(TRIG_FL22, ECHO_FL22)); }
+    if (HAS_FR22) { Serial.print("  FR22 "); Serial.print(median3(TRIG_FR22, ECHO_FR22)); }
+    if (HAS_FL45) { Serial.print("  FL45 "); Serial.print(median3(TRIG_FL45, ECHO_FL45)); }
+    if (HAS_FR45) { Serial.print("  FR45 "); Serial.print(median3(TRIG_FR45, ECHO_FR45)); }
     Serial.println(); delay(200);
   }
 }
