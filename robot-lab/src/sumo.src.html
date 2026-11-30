@@ -1,0 +1,401 @@
+<title>Sumo Fighter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/*@@CSS@@*/
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctrl input[type=range]{flex:1;min-width:120px}
+.ctrl select,.row select{width:auto}
+.status{font:600 13px var(--f-body);padding:8px 12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.status.ok{color:var(--accent);border-color:var(--accent)}.status.bad{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.chip.on{border-color:var(--goal)}.chip.on b{color:var(--goal)}
+.score{display:flex;gap:8px;flex-wrap:wrap}.score span{font:600 13px var(--f-body);padding:6px 10px;border-radius:8px;background:var(--sunk);border:1px solid var(--line)}
+.score .w{border-color:var(--accent);color:var(--accent)}.score .l{border-color:var(--warn);color:var(--warn)}
+#arena{display:block;width:100%;height:auto;touch-action:none;border-radius:10px;background:var(--sunk)}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Sumo · Cytron URC10 · Predator and Predator 500</p>
+    <h1>Sumo Fighter</h1>
+    <p class="lede">Your Predator against fighting bots on a real-size dohyo: 1v1, 1v1v1 or a 4-robot free-for-all, any weight class. Drag either robot to place it, turn it with its yellow dot, check the sensors, auto-calibrate, fight best of 3, then copy the Arduino program for the URC10.</p>
+  </header>
+  <div class="grid">
+    <section class="card" aria-label="Arena">
+      <div class="row">
+        <select id="mode" aria-label="Battle"><option value="1">1v1</option><option value="2">1v1v1</option><option value="3">1v1v1v1 (free-for-all)</option></select>
+        <button type="button" class="btn primary" id="fightBtn">Fight (best of 3)</button>
+        <button type="button" class="btn" id="stopBtn">Stop</button>
+        <button type="button" class="btn" id="resetBtn">Reset</button>
+        <button type="button" class="btn" id="swapBtn">Start positions</button>
+        <select id="spd" aria-label="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+      </div>
+      <canvas id="arena" aria-label="Dohyo with your robot and the opponent"></canvas>
+      <div class="ctrl"><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline"><span class="status" id="status">Ready</span></div>
+      <div class="score" id="score"></div>
+      <div class="stats" id="read" aria-live="polite"></div>
+      <p class="hint">Drag a robot to move it, drag its yellow dot to turn it. Orange rays are your opponent sensors (bright when they see it), dots at the front corners are the edge sensors.</p>
+    </section>
+    <section class="card" aria-label="Settings">
+      <div class="group"><h2>Class, robot and opponents</h2><div class="fields two" id="g_a"></div></div>
+      <div class="group"><h3>Sensors (URC10: 8 inputs)</h3>
+        <div class="fields two">
+          <label class="check"><input id="sF" type="checkbox" checked> Front</label><label class="check"><input id="sL" type="checkbox" checked> Left</label>
+          <label class="check"><input id="sFL" type="checkbox" checked> Front-left</label><label class="check"><input id="sR" type="checkbox" checked> Right</label>
+          <label class="check"><input id="sFR" type="checkbox" checked> Front-right</label><label class="check"><input id="irLow" type="checkbox" checked> IR output LOW when it sees</label>
+          <label class="check"><input id="sB" type="checkbox" checked> Back</label><span></span>
+          <label class="check"><input id="eFL" type="checkbox" checked> Edge front-left</label><label class="check"><input id="eFR" type="checkbox" checked> Edge front-right</label>
+        </div></div>
+      <div class="group"><h3>Robot</h3><div class="fields three" id="g_r"></div></div>
+      <div class="group"><h3>Strategy</h3><div class="fields three" id="g_s"></div></div>
+      <div class="group"><div class="row" style="justify-content:space-between"><h3>Calibration</h3><button type="button" class="btn" id="calBtn">Auto-calibrate</button></div><div class="fields three" id="g_c"></div><p class="hint" id="calHint"></p></div>
+      <details><summary>URC10 pins</summary><div class="group"><div class="fields three" id="g_p"></div>
+        <p class="hint">Motors from Cytron's URC10 library: motor 1 PWM 5 / DIR 4, motor 2 PWM 6 / DIR 7. Sensor pins: match the labels on your board. Edge sensors need analog pins (A0 to A5).</p></div></details>
+      <ul class="warns" id="warns"></ul>
+    </section>
+  </div>
+  <section class="card" aria-label="Program">
+    <div class="code-head"><div><h2>Arduino sketch for the Cytron URC10</h2><p id="codeInfo"></p></div>
+      <div class="row"><button type="button" class="btn primary" id="copyBtn">Copy code</button><button type="button" class="btn" id="dlBtn">Download .ino</button></div></div>
+    <pre class="code" id="code" tabindex="0"></pre>
+    <div class="how"><h2>Run it</h2><ol>
+      <li>Arduino IDE: board <b>Arduino Uno</b> (the URC10 is an ATmega328P), pick its port and upload.</li>
+      <li>First set <code>TEST_MODE = 1</code>: the Serial Monitor (115200) shows every sensor. Put the edge sensors on black and on the white border and set <code>EDGE_WHITE</code> between the two numbers.</li>
+      <li>If a wheel turns the wrong way, set <code>FLIP_L</code> or <code>FLIP_R</code> to true.</li>
+      <li>Set <code>TEST_MODE = 0</code>, place the robot, press start: it waits 5 s, then fights.</li>
+    </ol></div>
+  </section>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script type="text/plain" id="tpl">@@TPL@@</script>
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const PRED = @@PREDATOR@@;
+const KEY = "mrd-sumo:v2";
+let toastTimer = 0;
+function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
+/*@@ZIP@@*/
+const CLASSES = { mega: { R: 770, border: 50, line: 200, size: 200, mass: 3, model: "pred", rpm: 500, wheel: 56 }, mini: { R: 385, border: 25, line: 100, size: 100, mass: 0.5, model: "p500", rpm: 2000, wheel: 34 },
+  micro: { R: 192.5, border: 12.5, line: 50, size: 50, mass: 0.1, model: "p500", rpm: 1000, wheel: 20 } };
+const MODELS = {   // local x forward, y right, origin = drive axle
+  pred: { name: "PREDATOR", fr: 78.9, bk: 78.9, hw: 100, mass: 3, layers: () => [["#3a3f46", PRED.BASE.polys], ["#c81e1e", PRED.TOP.polys], ["rgba(15,15,15,.85)", PRED.COVER.polys]] },
+  p500: { name: "PREDATOR 500", fr: 70.6, bk: 21, hw: 50, mass: 0.5, layers: () => [["#3a3f46", PRED.B500.polys], ["#c81e1e", PRED.L500.polys.map((p) => p.map(([x, y]) => [x - 21, y - 50]))]] },
+  draco: { name: "DRACOBOT", fr: 104, bk: 96, hw: 100, mass: 3, layers: () => [
+    ["#151515", [[[86, -100], [104, -100], [104, 100], [86, 100]]]],                       // black front blade
+    ["#f2c200", [[[-96, -78], [86, -78], [86, 78], [-96, 78]]]],                           // yellow frame
+    ["#e8b400", [[[-92, -100], [-40, -100], [-40, -80], [-92, -80]], [[-92, 80], [-40, 80], [-40, 100], [-92, 100]]]],   // big yellow wheels
+    ["#1b1b1b", [[[-60, -60], [55, -60], [55, 60], [-60, 60]]]],                           // URC10 board
+    ["#2a6", [[[30, -14], [44, -14], [44, 14], [30, 14]]]]] },
+};
+const F = [
+  ["cls", "Weight class", "mega", "a", [["mega", "Mega sumo: 3 kg, 154 cm ring"], ["mini", "Mini sumo: 500 g, 77 cm ring"], ["micro", "Micro sumo: 100 g, 38.5 cm ring"]]],
+  ["model", "Your robot", "pred", "a", [["pred", "PREDATOR (Predator STL)"], ["p500", "PREDATOR 500 (500 g STL)"], ["draco", "DRACOBOT (URC10 robot)"]]],
+  ["opp", "Opponents", "searcher", "a", [["searcher", "Searcher (finds and charges)"], ["charger", "Charger (straight at the nearest)"], ["dodger", "Dodger (side step, then attack)"], ["box", "Box (does not move)"]]],
+  ["oppMass", "Opponent mass (kg)", 3, "a"], ["oppRpm", "Opponent motor rpm", 450, "a"], ["oppWheel", "Opponent wheel Ø (mm)", 56, "a"], ["oppGrip", "Opponent grip (μ)", 0.9, "a"],
+  ["mass", "Mass (kg)", 3, "r"], ["rpm", "Motor rpm (at the wheel)", 500, "r"], ["wheel", "Wheel Ø (mm)", 56, "r"], ["grip", "Tyre grip (μ)", 1.0, "r"],
+  ["wedge", "Wedge / blade lift (%)", 35, "r"], ["irRange", "IR range (mm)", 600, "r"], ["diagAng", "Front-left/right angle (°)", 22.5, "r"],
+  ["startMs", "Start delay (ms)", 5000, "s"], ["startMove", "Start move", "0", "s", [["0", "Charge straight"], ["1", "Side step left"], ["2", "Side step right"], ["3", "Spin search"]]],
+  ["sStyle", "Search", "0", "s", [["0", "Spin in place"], ["1", "Wide arc"], ["2", "Zig-zag"]]],
+  ["atk", "Attack PWM", 255, "s"], ["srch", "Search PWM", 120, "s"], ["trn", "Turn PWM", 200, "s"],
+  ["edgeW", "Edge: white below", 500, "c"], ["escB", "Back off (ms)", 200, "c"], ["escT", "Turn away (ms)", 250, "c"],
+  ["M1P", "Motor 1 PWM", 5, "p"], ["M1D", "Motor 1 DIR", 4, "p"], ["M2P", "Motor 2 PWM", 6, "p"], ["M2D", "Motor 2 DIR", 7, "p"], ["BTN", "Start button (-1 = none)", -1, "p"],
+  ["pF", "Front IR", "2", "p"], ["pFL", "Front-left IR", "3", "p"], ["pFR", "Front-right IR", "8", "p"], ["pL", "Left IR", "9", "p"], ["pR", "Right IR", "10", "p"], ["pB", "Back IR", "11", "p"],
+  ["pEFL", "Edge front-left", "A0", "p"], ["pEFR", "Edge front-right", "A1", "p"],
+];
+for (const [id, label, def, g, opts] of F) {
+  const l = document.createElement("label"); l.className = "f"; l.htmlFor = id; l.append(label);
+  let el;
+  if (opts) { el = document.createElement("select"); for (const [v, t] of opts) el.add(new Option(t, v)); }
+  else { el = document.createElement("input"); el.type = typeof def === "number" ? "number" : "text"; if (el.type === "number") el.step = "any"; }
+  el.id = id; el.value = def; l.append(el); $("g_" + g).append(l);
+}
+const num = (id) => { const v = parseFloat($(id).value); if (Number.isFinite(v)) return v; const d = F.find((f) => f[0] === id); return d ? +d[2] : 0; };
+const on = (id) => $(id).checked;
+const IRS = ["F", "FL", "FR", "L", "R", "B"], EDGES = ["FL", "FR"];
+const arena = () => CLASSES[$("cls").value] || CLASSES.mega;
+const model = () => MODELS[$("model").value] || MODELS.pred;
+const vOf = (rpm, d) => rpm / 60 * Math.PI * d;              // mm/s at full PWM
+function mine() {
+  const g = model(), d = num("diagAng") * Math.PI / 180, L = [], E = [];
+  if (on("sF")) L.push(["F", g.fr - 2, 0, 0]);
+  if (on("sFL")) L.push(["FL", g.fr - 8, -g.hw * 0.45, -d]);
+  if (on("sFR")) L.push(["FR", g.fr - 8, g.hw * 0.45, d]);
+  if (on("sL")) L.push(["L", (g.fr - g.bk) / 2, -g.hw + 2, -Math.PI / 2]);
+  if (on("sR")) L.push(["R", (g.fr - g.bk) / 2, g.hw - 2, Math.PI / 2]);
+  if (on("sB")) L.push(["B", -g.bk + 2, 0, Math.PI]);
+  if (on("eFL")) E.push(["EFL", g.fr - Math.min(18, g.fr * 0.25), -g.hw * 0.62]);
+  if (on("eFR")) E.push(["EFR", g.fr - Math.min(18, g.fr * 0.25), g.hw * 0.62]);
+  return { g, L, E };
+}
+const oppGeom = () => { const h = arena().size / 2; return { fr: h, bk: h, hw: h }; };
+const S = { a: { x: -250, y: 0, th: 0 }, b: [], frames: [], idx: 0, playing: false, raf: 0, rounds: [], drag: null, code: "" };
+const W2 = (p, lx, ly) => [p.x + lx * Math.cos(p.th) - ly * Math.sin(p.th), p.y + lx * Math.sin(p.th) + ly * Math.cos(p.th)];
+const corners = (p, g) => [[g.fr, -g.hw], [g.fr, g.hw], [-g.bk, g.hw], [-g.bk, -g.hw]].map(([x, y]) => W2(p, x, y));
+function sat(A, ga, B, gb) {
+  const ca = corners(A, ga), cb = corners(B, gb), axes = [];
+  for (const p of [A, B]) axes.push([Math.cos(p.th), Math.sin(p.th)], [-Math.sin(p.th), Math.cos(p.th)]);
+  let best = Infinity, n = null;
+  for (const [ax, ay] of axes) {
+    const pa = ca.map((c) => c[0] * ax + c[1] * ay), pb = cb.map((c) => c[0] * ax + c[1] * ay);
+    const o = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb));
+    if (o <= 0) return null;
+    if (o < best) { best = o; n = [ax, ay]; }
+  }
+  if ((B.x - A.x) * n[0] + (B.y - A.y) * n[1] < 0) n = [-n[0], -n[1]];
+  return [best, n[0], n[1]];
+}
+function rayBox(ox, oy, dx, dy, B, g) {
+  const c = Math.cos(B.th), s = Math.sin(B.th), lx = (ox - B.x) * c + (oy - B.y) * s, ly = -(ox - B.x) * s + (oy - B.y) * c, ldx = dx * c + dy * s, ldy = -dx * s + dy * c;
+  let t0 = 0, t1 = 1e9;
+  for (const [o, d, lo, hi] of [[lx, ldx, -g.bk, g.fr], [ly, ldy, -g.hw, g.hw]]) {
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return Infinity; continue; }
+    let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+function sense(A, opps) {                 // your readings at pose A; opps = alive opponents [{pose, g}]
+  const m = mine(), ar = arena(), out = {};
+  for (const [k, lx, ly, ang] of m.L) {
+    const [ox, oy] = W2(A, lx, ly), t = A.th + ang; let d = Infinity;
+    for (const o of opps) for (const da of [-0.06, 0, 0.06]) d = Math.min(d, rayBox(ox, oy, Math.cos(t + da), Math.sin(t + da), o.p, o.g));
+    out[k] = { d, seen: d <= num("irRange"), ox, oy, t };
+  }
+  for (const [k, lx, ly] of m.E) { const [x, y] = W2(A, lx, ly), w = Math.hypot(x, y) > ar.R - ar.border; out[k] = { white: w, val: w ? 120 : 880 }; }
+  return out;
+}
+
+/* ---------- battle: your robot runs the same decisions as the URC10 program ---------- */
+function fightRound(record, seed) {
+  const ar = arena(), m = mine(), G = 9810, dt = 2, gb = oppGeom(), N = +$("mode").value;
+  let rs = seed || 7; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647, jit = (p) => ({ x: p.x + (rnd() - 0.5) * ar.size * 0.15, y: p.y + (rnd() - 0.5) * ar.size * 0.15, th: p.th + (rnd() - 0.5) * 0.14 });
+  const mk = (p, g, mass, grip, vmax, me) => ({ x: p.x, y: p.y, th: p.th, vx: 0, vy: 0, w: 0, mass, grip, vmax, base: g.hw * 1.7, g, pl: 0, pr: 0, lift: false, out: false, me, esc: 0, until: 0 });
+  const bots = [mk(jit(S.a), m.g, num("mass"), num("grip"), vOf(num("rpm"), num("wheel")), true)];
+  for (let i = 0; i < N; i++) bots.push(mk(jit(S.b[i]), gb, num("oppMass"), num("oppGrip"), vOf(num("oppRpm"), num("oppWheel")), false));
+  const A = bots[0], frames = []; let t = 0, outOrder = [];
+  const P = { actUntil: 0, actL: 0, actR: 0, lastSide: 1, blockUntil: 0, next: null, t0: 0, started: false };
+  const ATK = num("atk"), SR = num("srch"), TR = num("trn"), ESB = num("escB"), EST = num("escT"), START = num("startMs"), SM = +$("startMove").value, SS = +$("sStyle").value;
+  const act = (l, r, ms) => { P.actL = l; P.actR = r; P.actUntil = t + ms; A.pl = l; A.pr = r; };
+  const alive = (x) => bots.filter((b) => !b.out && b !== x);
+  function brain() {
+    if (t < START) { A.pl = A.pr = 0; return; }
+    if (!P.started) { P.started = true; P.t0 = t; if (SM === 0) act(ATK, ATK, 250); else if (SM === 1) act(-TR, TR, 180); else if (SM === 2) act(TR, -TR, 180); else act(-SR, SR, 100); return; }
+    if (t < P.blockUntil) return;
+    if (P.next) { const n = P.next; P.next = null; act(n[0], n[1], n[2]); return; }
+    const s = sense(A, alive(A).map((b) => ({ p: b, g: b.g }))), fl = s.EFL && s.EFL.white, fr = s.EFR && s.EFR.white;
+    if (fl || fr) { if (t >= P.actUntil || P.actL >= 0 || P.actR >= 0) { A.pl = A.pr = -ATK; P.blockUntil = t + ESB; P.next = fl && !fr ? [TR, -TR, EST] : [-TR, TR, EST]; } return; }
+    if (t < P.actUntil) return;
+    const sn = (k) => !!(s[k] && s[k].seen), Fz = sn("F"), FL = sn("FL"), FR = sn("FR"), L = sn("L"), R = sn("R"), B = sn("B");
+    let l, r;
+    if (Fz && FL && !FR) { l = ATK * 0.85; r = ATK; } else if (Fz && FR && !FL) { l = ATK; r = ATK * 0.85; } else if (Fz) { l = r = ATK; }
+    else if (FL) { l = SR / 4; r = TR; P.lastSide = -1; } else if (FR) { l = TR; r = SR / 4; P.lastSide = 1; }
+    else if (L) { l = -TR; r = TR; P.lastSide = -1; } else if (R) { l = TR; r = -TR; P.lastSide = 1; }
+    else if (B) { l = TR * P.lastSide; r = -TR * P.lastSide; }
+    else if (SS === 0) { l = SR * P.lastSide; r = -SR * P.lastSide; } else if (SS === 1) { l = SR; r = SR / 2; }
+    else { const z = Math.floor((t - P.t0) / 600) % 2; l = z ? SR : SR / 3; r = z ? SR / 3 : SR; }
+    A.pl = l; A.pr = r;
+  }
+  function oppBrain(B, i) {
+    if (t < START + (B.react || (B.react = 20 + rnd() * 160)) || B.out) { B.pl = B.pr = 0; return; }
+    const type = $("opp").value; if (type === "box") { B.pl = B.pr = 0; return; }
+    const others = alive(B); if (!others.length) { B.pl = B.pr = 0; return; }
+    const T = others.reduce((a, b) => (Math.hypot(b.x - B.x, b.y - B.y) < Math.hypot(a.x - B.x, a.y - B.y) ? b : a));
+    const ang = Math.atan2(T.y - B.y, T.x - B.x), diff = Math.atan2(Math.sin(ang - B.th), Math.cos(ang - B.th)), dist = Math.hypot(T.x - B.x, T.y - B.y);
+    const [cx0, cy0] = W2(B, B.g.fr, 0), cx = cx0 + B.vx * 0.22, cy = cy0 + B.vy * 0.22;   // where the front will be when it has stopped
+    if (Math.hypot(cx, cy) > ar.R - ar.border && t > B.until) { B.until = t + 350; B.esc = diff > 0 ? 1 : -1; }
+    if (t < B.until) { const back = t < B.until - 180; B.pl = back ? -255 : 230 * B.esc; B.pr = back ? -255 : -230 * B.esc; return; }
+    if (type === "dodger" && t < START + 450) { const side = t < START + 130; B.pl = side ? (i % 2 ? -230 : 230) : 255; B.pr = side ? (i % 2 ? 230 : -230) : 255; return; }
+    const sees = type === "charger" || (Math.abs(diff) < 0.5 && dist < ar.R * 1.3) || Math.abs(diff) < 0.2;
+    if (!sees) { B.pl = 140; B.pr = -140; return; }
+    if (Math.abs(diff) > 0.18) { const s = diff > 0 ? 1 : -1; B.pl = 210 * s; B.pr = -210 * s; return; }
+    const s = Math.max(-40, Math.min(40, diff * 200)); B.pl = 255 + s; B.pr = 255 - s;
+  }
+  function physics(R2) {
+    if (R2.out) return;
+    const lift = R2.lift ? 1 - num("wedge") / 100 : 1, Fmax = R2.grip * lift * R2.mass * G;
+    const c = Math.cos(R2.th), s = Math.sin(R2.th), vf = R2.vx * c + R2.vy * s, vl = -R2.vx * s + R2.vy * c;
+    const tl = Math.max(-255, Math.min(255, R2.pl)) / 255 * R2.vmax, tr = Math.max(-255, Math.min(255, R2.pr)) / 255 * R2.vmax, vt = (tl + tr) / 2, wt = (tl - tr) / R2.base;
+    const Ff = Math.max(-Fmax * 0.85, Math.min(Fmax * 0.85, R2.mass * (vt - vf) / 0.04)), Fl = Math.max(-Fmax, Math.min(Fmax, -R2.mass * vl / 0.01));
+    R2.vx += (c * Ff - s * Fl) / R2.mass * dt / 1000; R2.vy += (s * Ff + c * Fl) / R2.mass * dt / 1000;
+    R2.w += (wt - R2.w) * Math.min(1, dt / 40) * lift; R2.th += R2.w * dt / 1000; R2.x += R2.vx * dt / 1000; R2.y += R2.vy * dt / 1000;
+  }
+  let result = null;
+  while (!result) {
+    brain(); bots.slice(1).forEach((b, i) => oppBrain(b, i)); bots.forEach(physics); bots.forEach((b) => { b.lift = false; });
+    for (let i = 0; i < bots.length; i++) for (let j = i + 1; j < bots.length; j++) {
+      const P1 = bots[i], P2 = bots[j]; if (P1.out || P2.out) continue;
+      const hit = sat(P1, P1.g, P2, P2.g); if (!hit) continue;
+      const [d, nx, ny] = hit, ma = P1.mass, mb = P2.mass, rel = (P2.vx - P1.vx) * nx + (P2.vy - P1.vy) * ny;
+      if (rel < 0) { const jj = -rel / (1 / ma + 1 / mb); P1.vx -= nx * jj / ma; P1.vy -= ny * jj / ma; P2.vx += nx * jj / mb; P2.vy += ny * jj / mb; }
+      P1.x -= nx * d * mb / (ma + mb); P1.y -= ny * d * mb / (ma + mb); P2.x += nx * d * ma / (ma + mb); P2.y += ny * d * ma / (ma + mb);
+      if (nx * Math.cos(P1.th) + ny * Math.sin(P1.th) > 0.7) P2.lift = true;
+      if (-(nx * Math.cos(P2.th) + ny * Math.sin(P2.th)) > 0.7) P1.lift = true;
+    }
+    t += dt;
+    for (const b of bots) if (!b.out && corners(b, b.g).some(([x, y]) => Math.hypot(x, y) > ar.R)) { b.out = true; outOrder.push(b); }
+    if (record && t % 20 === 0) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]) });
+    const left = bots.filter((b) => !b.out);
+    if (A.out) result = { w: -1, place: left.length + 1, msg: "You were pushed out at " + ((t - START) / 1000).toFixed(1) + " s" + (N > 1 ? " (place " + (left.length + 1) + " of " + (N + 1) + ")" : "") };
+    else if (left.length === 1) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
+    else if (t > START + 60000) result = { w: 0, place: 0, msg: "Time up (60 s): draw" };
+  }
+  if (record) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]), end: true });
+  return { frames, result };
+}
+function fight() {
+  stopPlay(); S.rounds = []; S.frames = []; ensureOpps();
+  for (let i = 0; i < 3; i++) {
+    const r = fightRound(true, 1234 + i * 977); S.rounds.push(r.result); S.frames.push(...r.frames.map((f) => ({ ...f, round: i + 1 })));
+    const w = S.rounds.filter((x) => x.w > 0).length, l = S.rounds.filter((x) => x.w < 0).length; if (w === 2 || l === 2) break;
+  }
+  const w = S.rounds.filter((x) => x.w > 0).length, l = S.rounds.filter((x) => x.w < 0).length;
+  S.final = w > l ? { ok: true, msg: "You win the match " + w + "–" + l } : w < l ? { ok: false, msg: "You lose the match " + w + "–" + l } : { ok: false, msg: "Match drawn " + w + "–" + l };
+  $("score").innerHTML = S.rounds.map((r, i) => '<span class="' + (r.w > 0 ? "w" : r.w < 0 ? "l" : "") + '">Round ' + (i + 1) + ": " + r.msg + "</span>").join("");
+  $("scrub").max = S.frames.length - 1; S.idx = 0; play();
+}
+function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
+function play() {
+  S.playing = true; let last = performance.now();
+  const tick = (now) => { if (!S.playing) return; S.idx += (now - last) / 20 * +$("spd").value; last = now;
+    if (S.idx >= S.frames.length - 1) { S.idx = S.frames.length - 1; S.playing = false; }
+    $("scrub").value = Math.floor(S.idx); draw(); if (S.playing) S.raf = requestAnimationFrame(tick); else if (S.final) setStatus(S.final.msg, S.final.ok ? "ok" : "bad"); };
+  S.raf = requestAnimationFrame(tick);
+}
+function stopPlay() { S.playing = false; cancelAnimationFrame(S.raf); }
+function resetRun() { stopPlay(); S.frames = []; S.idx = 0; S.rounds = []; S.final = null; $("score").innerHTML = ""; $("scrub").max = 0; setStatus("Ready"); draw(); }
+
+/* ---------- drawing ---------- */
+function draw() {
+  ensureOpps();
+  const cv = $("arena"), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim(), ar = arena();
+  const size = 720, dpr = Math.min(2, window.devicePixelRatio || 1), half = ar.R * 1.06, k = size / (2 * half);
+  if (cv.width !== size * dpr) { cv.width = size * dpr; cv.height = size * dpr; }
+  S.geo = { k, size };
+  const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = col("--sunk"); x.fillRect(0, 0, size, size);
+  x.save(); x.translate(size / 2, size / 2); x.scale(k, k);
+  x.fillStyle = "#f2f2f2"; x.beginPath(); x.arc(0, 0, ar.R, 0, 7); x.fill();
+  x.fillStyle = "#0b0b0b"; x.beginPath(); x.arc(0, 0, ar.R - ar.border, 0, 7); x.fill();
+  x.fillStyle = "#8a5a2b"; const lw = ar.line / 20; x.fillRect(-ar.line / 2 - lw / 2, -ar.line / 2, lw, ar.line); x.fillRect(ar.line / 2 - lw / 2, -ar.line / 2, lw, ar.line);
+  const fr = S.frames.length ? S.frames[Math.floor(S.idx)] : null, N = +$("mode").value;
+  const pose = (i) => (fr ? { x: fr.p[i][0], y: fr.p[i][1], th: fr.p[i][2], out: fr.p[i][3] } : i === 0 ? S.a : S.b[i - 1]);
+  const A = pose(0), opps = []; for (let i = 1; i <= N; i++) { const p = pose(i); if (p && !p.out) opps.push({ p, g: oppGeom() }); }
+  for (let i = 1; i <= N; i++) { const p = pose(i); if (p) drawOpp(x, p, !fr, i, p.out); }
+  const s = sense(A, opps); drawMe(x, A, s, !fr, A.out);
+  x.restore();
+  if (fr) setStatus("Round " + fr.round + " · " + Math.max(0, (fr.t - num("startMs")) / 1000).toFixed(1) + " s" + (fr.t < num("startMs") ? " · 5 s start wait" : ""), "");
+  readings(s);
+}
+const poly = (x, list) => { x.beginPath(); for (const p of list) { p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); } };
+function handle(x, p, fr) { const r = arena().size * 0.07 + 4; x.save(); x.translate(p.x, p.y); x.rotate(p.th); x.strokeStyle = "#F2B705"; x.lineWidth = r / 3; x.beginPath(); x.moveTo(fr, 0); x.lineTo(fr + r * 3, 0); x.stroke();
+  x.fillStyle = "#F2B705"; x.beginPath(); x.arc(fr + r * 3, 0, r, 0, 7); x.fill(); x.restore(); }
+function label(x, text, size) { x.save(); x.rotate(Math.PI / 2); x.fillStyle = "#fff"; x.strokeStyle = "rgba(0,0,0,.6)"; x.lineWidth = size / 5; x.font = "800 " + size + "px Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.strokeText(text, 0, 0); x.fillText(text, 0, 0); x.restore(); }
+function drawMe(x, p, s, h, out) {
+  const m = mine(), g = m.g;
+  for (const k of IRS) { const q = s[k]; if (!q) continue; const d = Math.min(q.d, num("irRange"));
+    x.strokeStyle = q.seen ? "#FF7A00" : "rgba(255,122,0,.35)"; x.lineWidth = (q.seen ? 5 : 3) * arena().size / 200 + 1; x.beginPath(); x.moveTo(q.ox, q.oy); x.lineTo(q.ox + Math.cos(q.t) * d, q.oy + Math.sin(q.t) * d); x.stroke(); }
+  x.save(); x.translate(p.x, p.y); x.rotate(p.th); if (out) x.globalAlpha = 0.35;
+  for (const [c, polys] of g.layers()) { x.fillStyle = c; poly(x, polys); x.fill("evenodd"); }
+  label(x, g.name, Math.max(8, g.hw * 0.2));
+  for (const [k, lx, ly] of m.E) { const q = s[k]; x.fillStyle = q && q.white ? "#FFD23F" : "#9aa3ad"; x.beginPath(); x.arc(lx, ly, g.hw * 0.07 + 2, 0, 7); x.fill(); }
+  x.restore(); if (h) handle(x, p, g.fr);
+}
+const OPPC = ["#1d4ed8", "#16a34a", "#9333ea"];
+function drawOpp(x, p, h, i, out) {
+  const g = oppGeom(); x.save(); x.translate(p.x, p.y); x.rotate(p.th); if (out) x.globalAlpha = 0.3;
+  x.fillStyle = OPPC[(i - 1) % 3]; x.fillRect(-g.bk, -g.hw, g.bk + g.fr, 2 * g.hw);
+  x.fillStyle = "rgba(255,255,255,.75)"; x.beginPath(); x.moveTo(g.fr * 0.9, 0); x.lineTo(g.fr * 0.4, -g.hw * 0.4); x.lineTo(g.fr * 0.4, g.hw * 0.4); x.closePath(); x.fill();
+  label(x, "BOT " + i, Math.max(8, g.hw * 0.22)); x.restore(); if (h) handle(x, p, g.fr);
+}
+function readings(s) {
+  const names = { F: "Front", FL: "Front-left", FR: "Front-right", L: "Left", R: "Right", B: "Back", EFL: "Edge FL", EFR: "Edge FR" }, out = [];
+  for (const k of IRS) if (s[k]) out.push('<div class="chip' + (s[k].seen ? " on" : "") + '"><b>' + (s[k].seen ? Math.round(s[k].d / 10) + " cm" : "—") + "</b><span>" + names[k] + (s[k].seen ? " · sees it" : "") + "</span></div>");
+  for (const k of ["EFL", "EFR"]) if (s[k]) out.push('<div class="chip' + (s[k].white ? " on" : "") + '"><b>' + s[k].val + "</b><span>" + names[k] + (s[k].white ? " · WHITE" : " · black") + "</span></div>");
+  out.push('<div class="chip"><b>' + (vOf(num("rpm"), num("wheel")) / 1000).toFixed(2) + " m/s</b><span>Top speed (" + num("rpm") + " rpm, Ø" + num("wheel") + ")</span></div>");
+  $("read").innerHTML = out.join("");
+}
+
+/* ---------- program ---------- */
+function genCode() {
+  const pin = (id, use) => (use ? $(id).value.trim() || "-1" : "-1"), opp = IRS.filter((k) => on("s" + k)), edg = EDGES.filter((k) => on("e" + k));
+  const v = { MODEL: model().name, CLASS: $("cls").value + " sumo", MASS: num("mass"), RPM: num("rpm"), WHEEL: num("wheel"), OPPTXT: opp.join(", ") || "none", EDGETXT: edg.map((k) => "edge " + k).join(", ") || "none",
+    M1P: num("M1P"), M1D: num("M1D"), M2P: num("M2P"), M2D: num("M2D"), FLIPL: "false", FLIPR: "false", BTNP: Math.round(num("BTN")),
+    IRF: pin("pF", on("sF")), IRFL: pin("pFL", on("sFL")), IRFR: pin("pFR", on("sFR")), IRL: pin("pL", on("sL")), IRR: pin("pR", on("sR")), IRB: pin("pB", on("sB")), IRLOW: String(on("irLow")),
+    EFL: pin("pEFL", on("eFL")), EFR: pin("pEFR", on("eFR")), STARTMS: Math.round(num("startMs")), STARTMOVE: $("startMove").value, ATK: Math.round(num("atk")), SRCH: Math.round(num("srch")),
+    TRN: Math.round(num("trn")), SSTYLE: $("sStyle").value, EDGEW: Math.round(num("edgeW")), ESCB: Math.round(num("escB")), ESCT: Math.round(num("escT")) };
+  return $("tpl").textContent.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v ? String(v[k]) : m));
+}
+function autoCal(quiet) {
+  $("edgeW").value = 500;
+  const v = vOf(num("rpm"), num("wheel")) * num("atk") / 255, back = model().fr * 1.1 + 20;
+  $("escB").value = Math.max(60, Math.round(back / Math.max(80, v) * 1000));
+  $("escT").value = Math.max(60, Math.round(Math.PI * 0.6 * model().hw * 0.85 / Math.max(80, vOf(num("rpm"), num("wheel")) * num("trn") / 255) * 1000));
+  $("calHint").textContent = "Edge: black reads about 880, white about 120 (analogRead). Backs off about " + Math.round(back) + " mm, then turns about 110°. Top speed " + (vOf(num("rpm"), num("wheel")) / 1000).toFixed(2) + " m/s.";
+  if (!quiet) toast("Calibrated from the motor rpm, wheel size and ring.");
+}
+function warnings() {
+  const w = [], ar = arena(), g = model();
+  if (!on("eFL") && !on("eFR")) w.push("No edge sensors: the robot can drive itself out of the ring.");
+  if (!IRS.some((k) => on("s" + k))) w.push("No opponent sensors: it can only search blindly.");
+  for (const k of ["pEFL", "pEFR"]) if (on(k === "pEFL" ? "eFL" : "eFR") && !/^A[0-5]$/i.test($(k).value.trim())) w.push("The " + (k === "pEFL" ? "front-left" : "front-right") + " edge sensor needs an analog pin (A0 to A5).");
+  const used = ["M1P", "M1D", "M2P", "M2D"].map((k) => $(k).value.trim()), clash = ["pF", "pFL", "pFR", "pL", "pR", "pB"].filter((k) => used.includes($(k).value.trim()));
+  if (clash.length) w.push("A sensor uses a motor pin: " + clash.map((k) => $(k).value).join(", ") + ".");
+  if (Math.max(g.fr + g.bk, 2 * g.hw) > ar.size + 1) w.push(g.name + " (" + Math.round(g.fr + g.bk) + " × " + 2 * g.hw + " mm) is bigger than the " + $("cls").value + " sumo limit of " + ar.size + " × " + ar.size + " mm.");
+  if (num("mass") > CLASSES[$("cls").value].mass) w.push("Mass " + num("mass") + " kg is over the " + $("cls").value + " sumo limit (" + CLASSES[$("cls").value].mass + " kg).");
+  return w;
+}
+function update() {
+  S.code = genCode(); $("code").textContent = S.code; $("codeInfo").textContent = S.code.split("\n").length + " lines · " + model().name + " · " + $("cls").value + " sumo";
+  $("warns").innerHTML = warnings().map((s) => "<li>" + s + "</li>").join(""); draw(); save();
+}
+function startPositions() {             // everyone evenly round the ring, facing the centre
+  const N = +$("mode").value, r = arena().R * (N === 1 ? 0.32 : 0.45), at = (ang) => ({ x: r * Math.cos(ang), y: r * Math.sin(ang), th: ang + Math.PI });
+  S.a = at(Math.PI); S.b = []; for (let i = 1; i <= N; i++) S.b.push(at(Math.PI + i * 2 * Math.PI / (N + 1)));
+}
+function ensureOpps() { const N = +$("mode").value; if (S.b.length !== N || S.b.some((p) => !p)) startPositions(); }
+function classDefaults() { const c = arena(); $("model").value = c.model; $("mass").value = c.mass; $("oppMass").value = c.mass; $("rpm").value = c.rpm; $("wheel").value = c.wheel; $("oppRpm").value = Math.round(c.rpm * 0.9); $("oppWheel").value = c.wheel; }
+function save() { try { const o = { a: S.a, b: S.b, mode: $("mode").value, f: {}, c: {} }; for (const f of F) o.f[f[0]] = $(f[0]).value; for (const id of ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"]) o.c[id] = on(id); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
+function restore() { try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if (!o) return; for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
+  for (const id in o.c || {}) if ($(id)) $(id).checked = o.c[id]; if (o.mode) $("mode").value = o.mode; if (o.a) S.a = o.a; if (Array.isArray(o.b)) S.b = o.b; } catch (e) { /* ignore */ } }
+
+/* ---------- events ---------- */
+const cv = $("arena");
+const toMM = (e) => { const b = cv.getBoundingClientRect(), g = S.geo; return [((e.clientX - b.left) / b.width * g.size - g.size / 2) / g.k, ((e.clientY - b.top) / b.height * g.size - g.size / 2) / g.k]; };
+cv.addEventListener("pointerdown", (e) => {
+  if (!S.geo) return; const [x, y] = toMM(e), r = arena().size * 0.07 + 4, tol = 10 / S.geo.k;
+  const list = [["a", -1, model()]].concat(S.b.map((p, i) => ["b", i, oppGeom()]));
+  for (const [key, i, g] of list) {
+    const p = key === "a" ? S.a : S.b[i], c = Math.cos(p.th), s = Math.sin(p.th), u = (x - p.x) * c + (y - p.y) * s, v = -(x - p.x) * s + (y - p.y) * c;
+    if (Math.hypot(u - g.fr - r * 3, v) < r + tol) { S.drag = { p, rot: true }; break; }
+    if (u > -g.bk - tol && u < g.fr + tol && Math.abs(v) < g.hw + tol) { S.drag = { p, dx: x - p.x, dy: y - p.y }; break; }
+  }
+  if (S.drag) { if (S.frames.length) resetRun(); cv.setPointerCapture(e.pointerId); }
+});
+cv.addEventListener("pointermove", (e) => { if (!S.drag) return; const [x, y] = toMM(e), p = S.drag.p;
+  if (S.drag.rot) p.th = Math.atan2(y - p.y, x - p.x); else { const R = arena().R; let nx = x - S.drag.dx, ny = y - S.drag.dy; const r = Math.hypot(nx, ny); if (r > R) { nx *= R / r; ny *= R / r; } p.x = nx; p.y = ny; }
+  draw(); });
+cv.addEventListener("pointerup", () => { if (S.drag) { S.drag = null; save(); } });
+for (const f of F) $(f[0]).addEventListener("change", () => { if (f[0] === "cls") { classDefaults(); startPositions(); } if (f[0] === "model") $("mass").value = model().mass; resetRun(); autoCal(true); update(); });
+["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"].forEach((id) => $(id).addEventListener("change", () => { resetRun(); update(); }));
+$("mode").addEventListener("change", () => { startPositions(); resetRun(); update(); });
+$("fightBtn").addEventListener("click", fight);
+$("stopBtn").addEventListener("click", () => { stopPlay(); setStatus("Paused"); });
+$("resetBtn").addEventListener("click", resetRun);
+$("swapBtn").addEventListener("click", () => { startPositions(); resetRun(); update(); });
+$("calBtn").addEventListener("click", () => { autoCal(false); update(); });
+$("scrub").addEventListener("input", (e) => { stopPlay(); S.idx = +e.target.value; draw(); });
+let downloads = null; const inClaude = !!(window.claude && typeof window.claude.use === "function");
+if (inClaude) window.claude.use("downloads").then((d) => { downloads = d; }).catch(() => { downloads = null; });
+$("dlBtn").addEventListener("click", () => {
+  if (inClaude) { if (!downloads) { toast("Saving is not available here. Use Copy code."); return; }
+    downloads.save({ filename: "sumo_urc10.zip", data: makeZip("sumo_urc10.ino", S.code) }).then(() => toast("Saved. sumo_urc10.ino is inside the zip.")).catch(() => toast("Not saved.")); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.code], { type: "text/plain" })); a.download = "sumo_urc10.ino"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast("Downloaded sumo_urc10.ino");
+});
+$("copyBtn").addEventListener("click", () => { if (navigator.clipboard) navigator.clipboard.writeText(S.code).then(() => toast("Copied.")).catch(() => toast("Select the code and press Ctrl+C.")); });
+window.addEventListener("resize", draw);
+window.__sumo = { S, fight, fightRound, sense, update, genCode, autoCal, startPositions };
+restore(); autoCal(true); update();
+})();
+</script>

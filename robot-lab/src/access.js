@@ -45,7 +45,7 @@ async function startAccess() {
   }
 }
 const ago = (t) => { if (!t) return "-"; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
-const TABS = { line: "Line Sim", maze: "Maze Runner", auto: "Auto Coder", husky: "Husky Maze Coder", spikemaze: "SPIKE Maze Coder", spikeline: "SPIKE Line Coder", viper: "Viper Control" };
+const TABS = { sumo: "Sumo Simulator", autoline: "Line Auto Coder", automaze: "Maze Auto Coder", line: "Line Sim", maze: "Maze Runner", auto: "Auto Coder", husky: "Husky Maze Coder", spikemaze: "SPIKE Maze Coder", spikeline: "SPIKE Line Coder", viper: "Viper Control" };
 async function renderAdmin() {
   if (A.site) return siteRender();
   if (!unlocked || $g("admin").hidden) return;
