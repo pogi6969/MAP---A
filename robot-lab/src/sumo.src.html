@@ -29,7 +29,7 @@
         <button type="button" class="btn" id="stopBtn">Stop</button>
         <button type="button" class="btn" id="resetBtn">Reset</button>
         <button type="button" class="btn" id="swapBtn">Reset positions</button>
-        <select id="spd" aria-label="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+        <select id="spd" aria-label="Playback speed"><option value="1" selected>Live (1×)</option><option value="2">2×</option><option value="4">4×</option></select>
       </div>
       <canvas id="arena" aria-label="Dohyo with your robot and the opponent"></canvas>
       <div class="ctrl"><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline"><span class="status" id="status">Ready</span></div>
@@ -78,7 +78,7 @@ const KEY = "mrd-sumo:v3";
 let toastTimer = 0;
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
 /*@@ZIP@@*/
-const CLASSES = { mega: { R: 770, border: 50, line: 200, size: 200, mass: 1, model: "pred", rpm: 500, wheel: 56 }, mini: { R: 385, border: 25, line: 100, size: 100, mass: 0.5, model: "p500", rpm: 2000, wheel: 34 },
+const CLASSES = { mega: { R: 770, border: 50, line: 200, size: 200, mass: 1, model: "pred", rpm: 500, wheel: 56 }, mini: { R: 385, border: 25, line: 100, size: 100, mass: 0.5, model: "p500", rpm: 600, wheel: 34 },
   micro: { R: 192.5, border: 12.5, line: 50, size: 50, mass: 0.1, model: "p500", rpm: 1000, wheel: 20 } };
 const MODELS = {   // local x forward, y right, origin = drive axle
   pred: { name: "PREDATOR", fr: 78.9, bk: 78.9, hw: 100, mass: 1, layers: () => [["#3a3f46", PRED.BASE.polys], ["#c81e1e", PRED.TOP.polys], ["rgba(15,15,15,.85)", PRED.COVER.polys]] },
@@ -94,9 +94,9 @@ const F = [
   ["cls", "Weight class", "mega", "a", [["mega", "1 kg sumo: 20 × 20 cm, 154 cm ring"], ["mini", "Mini sumo: 500 g, 77 cm ring"], ["micro", "Micro sumo: 100 g, 38.5 cm ring"]]],
   ["model", "Your robot", "pred", "a", [["pred", "PREDATOR (Predator STL)"], ["p500", "PREDATOR 500 (500 g STL)"], ["draco", "DRACOBOT (URC10 robot)"]]],
   ["opp", "Opponents", "searcher", "a", [["searcher", "Searcher (finds and charges)"], ["charger", "Charger (straight at the nearest)"], ["dodger", "Dodger (side step, then attack)"], ["box", "Box (does not move)"]]],
-  ["oppMass", "Opponent mass (kg)", 1, "a"], ["oppRpm", "Opponent motor rpm", 450, "a"], ["oppWheel", "Opponent wheel Ø (mm)", 56, "a"], ["oppGrip", "Opponent grip (μ)", 0.9, "a"],
+  ["oppMass", "Opponent mass (kg)", 1, "a"], ["oppRpm", "Opponent motor rpm", 450, "a"], ["oppWheel", "Opponent wheel Ø (mm)", 56, "a"], ["oppGrip", "Opponent grip (μ)", 1.0, "a"], ["oppWedge", "Opponent wedge lift (%)", 15, "a"],
   ["mass", "Mass (kg)", 1, "r"], ["rpm", "Motor rpm (at the wheel)", 500, "r"], ["wheel", "Wheel Ø (mm)", 56, "r"], ["grip", "Tyre grip (μ)", 1.0, "r"],
-  ["wedge", "Wedge / blade lift (%)", 35, "r"], ["irRange", "IR range (mm)", 600, "r"], ["diagAng", "Front-left/right angle (°)", 22.5, "r"],
+  ["wedge", "Wedge / blade lift (%)", 15, "r"], ["irRange", "IR range (mm)", 600, "r"], ["diagAng", "Front-left/right angle (°)", 22.5, "r"],
   ["startMs", "Start delay (ms)", 5000, "s"], ["startMove", "Start move", "0", "s", [["0", "Charge straight"], ["1", "Side step left"], ["2", "Side step right"], ["3", "Spin search"]]],
   ["sStyle", "Search", "0", "s", [["0", "Spin in place"], ["1", "Wide arc"], ["2", "Zig-zag"]]],
   ["atk", "Attack PWM", 255, "s"], ["srch", "Search PWM", 120, "s"], ["trn", "Turn PWM", 200, "s"],
@@ -176,6 +176,7 @@ function fightRound(record, seed) {
   const bots = [mk(jit(S.a), m.g, num("mass"), num("grip"), vOf(num("rpm"), num("wheel")), true)];
   for (let i = 0; i < N; i++) bots.push(mk(jit(S.b[i]), gb, num("oppMass"), num("oppGrip"), vOf(num("oppRpm"), num("oppWheel")), false));
   const A = bots[0], frames = []; let t = 0, outOrder = [];
+  bots.forEach((b) => { b.pw = 0.92 + rnd() * 0.16; }); const eng = {};            // each robot a little different (battery, motors)
   const P = { actUntil: 0, actL: 0, actR: 0, lastSide: 1, blockUntil: 0, next: null, t0: 0, started: false };
   const ATK = num("atk"), SR = num("srch"), TR = num("trn"), ESB = num("escB"), EST = num("escT"), START = num("startMs"), SM = +$("startMove").value, SS = +$("sStyle").value;
   const act = (l, r, ms) => { P.actL = l; P.actR = r; P.actUntil = t + ms; A.pl = l; A.pr = r; };
@@ -207,6 +208,9 @@ function fightRound(record, seed) {
     const [cx0, cy0] = W2(B, B.g.fr, 0), cx = cx0 + B.vx * 0.22, cy = cy0 + B.vy * 0.22;   // where the front will be when it has stopped
     if (Math.hypot(cx, cy) > ar.R - ar.border && t > B.until) { B.until = t + 350; B.esc = diff > 0 ? 1 : -1; }
     if (t < B.until) { const back = t < B.until - 180; B.pl = back ? -255 : 230 * B.esc; B.pr = back ? -255 : -230 * B.esc; return; }
+    const pushed = (B.ct || 0) > 700 && Math.hypot(B.x, B.y) > ar.R * 0.45 && (B.vx * Math.cos(B.th) + B.vy * Math.sin(B.th)) < 0;
+    if (pushed && t > (B.slip || 0)) { B.slip = t + 450 + rnd() * 300; B.sdir = rnd() < 0.5 ? 1 : -1; }
+    if (t < (B.slip || 0) - 150) { B.pl = B.sdir > 0 ? 255 : -60; B.pr = B.sdir > 0 ? -60 : 255; return; }   // twist out of the push
     if (type === "dodger" && t < START + 450) { const side = t < START + 130; B.pl = side ? (i % 2 ? -230 : 230) : 255; B.pr = side ? (i % 2 ? 230 : -230) : 255; return; }
     const sees = type === "charger" || (Math.abs(diff) < 0.5 && dist < ar.R * 1.3) || Math.abs(diff) < 0.2;
     if (!sees) { B.pl = 140; B.pr = -140; return; }
@@ -215,25 +219,35 @@ function fightRound(record, seed) {
   }
   function physics(R2) {
     if (R2.out) return;
-    const lift = R2.lift ? 1 - num("wedge") / 100 : 1, Fmax = R2.grip * lift * R2.mass * G;
+    if (t >= (R2.gt || 0)) { R2.gn = 0.85 + rnd() * 0.3; R2.gt = t + 200 + rnd() * 250; }             // grip changes as the tyres slip and bite
+    const lift = R2.lift ? 1 - R2.liftBy : 1, Fmax = R2.grip * (R2.gn || 1) * lift * R2.mass * G, Fmot = 0.6 * R2.mass * G;
     const c = Math.cos(R2.th), s = Math.sin(R2.th), vf = R2.vx * c + R2.vy * s, vl = -R2.vx * s + R2.vy * c;
     const tl = Math.max(-255, Math.min(255, R2.pl)) / 255 * R2.vmax, tr = Math.max(-255, Math.min(255, R2.pr)) / 255 * R2.vmax, vt = (tl + tr) / 2, wt = (tl - tr) / R2.base;
-    const Ff = Math.max(-Fmax * 0.85, Math.min(Fmax * 0.85, R2.mass * (vt - vf) / 0.04)), Fl = Math.max(-Fmax, Math.min(Fmax, -R2.mass * vl / 0.01));
+    const u = (Math.max(-255, Math.min(255, R2.pl)) + Math.max(-255, Math.min(255, R2.pr))) / 510;               // DC motor: push = stall force × (command − speed / top speed)
+    const Fd = Fmax * 0.85, Ff = Math.max(-Fd, Math.min(Fd, Fmot * (R2.gn || 1) * (R2.pw || 1) * (u - vf / R2.vmax) * 1.25)), Fl = Math.max(-Fmax, Math.min(Fmax, -R2.mass * vl / 0.01));
     R2.vx += (c * Ff - s * Fl) / R2.mass * dt / 1000; R2.vy += (s * Ff + c * Fl) / R2.mass * dt / 1000;
     R2.w += (wt - R2.w) * Math.min(1, dt / 40) * lift; R2.th += R2.w * dt / 1000; R2.x += R2.vx * dt / 1000; R2.y += R2.vy * dt / 1000;
   }
   let result = null;
   while (!result) {
     brain(); bots.slice(1).forEach((b, i) => oppBrain(b, i)); bots.forEach(physics); bots.forEach((b) => { b.lift = false; });
+    bots.forEach((b) => { b.touch = false; }); for (const k in eng) { const [i, j] = k.split('-').map(Number); if (!sat(bots[i], bots[i].g, bots[j], bots[j].g)) delete eng[k]; }
     for (let i = 0; i < bots.length; i++) for (let j = i + 1; j < bots.length; j++) {
       const P1 = bots[i], P2 = bots[j]; if (P1.out || P2.out) continue;
       const hit = sat(P1, P1.g, P2, P2.g); if (!hit) continue;
+      P1.touch = P2.touch = true;
       const [d, nx, ny] = hit, ma = P1.mass, mb = P2.mass, rel = (P2.vx - P1.vx) * nx + (P2.vy - P1.vy) * ny;
       if (rel < 0) { const jj = -rel / (1 / ma + 1 / mb); P1.vx -= nx * jj / ma; P1.vy -= ny * jj / ma; P2.vx += nx * jj / mb; P2.vy += ny * jj / mb; }
       P1.x -= nx * d * mb / (ma + mb); P1.y -= ny * d * mb / (ma + mb); P2.x += nx * d * ma / (ma + mb); P2.y += ny * d * ma / (ma + mb);
-      if (nx * Math.cos(P1.th) + ny * Math.sin(P1.th) > 0.7) P2.lift = true;
-      if (-(nx * Math.cos(P2.th) + ny * Math.sin(P2.th)) > 0.7) P1.lift = true;
+      const f1 = nx * Math.cos(P1.th) + ny * Math.sin(P1.th) > 0.7, f2 = -(nx * Math.cos(P2.th) + ny * Math.sin(P2.th)) > 0.7, key = i + '-' + j;
+      if (!eng[key]) {                                    // new clash: whose wedge gets under the other
+        const w1 = P1.me ? num("wedge") : num("oppWedge"), w2 = P2.me ? num("wedge") : num("oppWedge");
+        eng[key] = f1 && f2 ? (rnd() * (w1 + w2 + 1e-6) < w1 ? 1 : 2) : f1 ? 1 : f2 ? 2 : 0;
+      }
+      if (eng[key] === 1 && f1) { P2.lift = true; P2.liftBy = (P1.me ? num("wedge") : num("oppWedge")) / 100; }
+      if (eng[key] === 2 && f2) { P1.lift = true; P1.liftBy = (P2.me ? num("wedge") : num("oppWedge")) / 100; }
     }
+    bots.forEach((b) => { b.ct = b.touch ? (b.ct || 0) + dt : 0; });
     t += dt;
     for (const b of bots) if (!b.out && corners(b, b.g).some(([x, y]) => Math.hypot(x, y) > ar.R)) { b.out = true; outOrder.push(b); }
     if (record && t % 20 === 0) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]) });
@@ -242,7 +256,7 @@ function fightRound(record, seed) {
     else if (left.length === 1) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
     else if (t > START + 60000) result = { w: 0, place: 0, msg: "Time up (60 s): draw" };
   }
-  if (record) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]), end: true });
+  if (record) for (let k = 0; k < 75; k++) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]), end: true });
   return { frames, result };
 }
 function fight() {
@@ -285,6 +299,14 @@ function draw() {
   for (let i = 1; i <= N; i++) { const p = pose(i); if (p) drawOpp(x, p, !fr, i, p.out); }
   const s = sense(A, opps); drawMe(x, A, s, !fr, A.out);
   x.restore();
+  if (fr) {                               // big live text: countdown, HAJIME, result
+    const st = num("startMs"), left = st - fr.t; let txt = "";
+    if (left > 0) txt = left > 3000 ? "Round " + fr.round : String(Math.ceil(left / 1000));
+    else if (fr.t - st < 700) txt = "HAJIME!";
+    else if (fr.end) { const r = S.rounds[fr.round - 1]; txt = r ? (r.w > 0 ? "YOU WIN" : r.w < 0 ? "YOU LOSE" : "DRAW") : ""; }
+    if (txt) { x.save(); x.font = "800 64px Space Grotesk, Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 8; x.strokeStyle = "rgba(0,0,0,.75)"; x.fillStyle = txt === "YOU LOSE" ? "#ff6b6b" : "#F2B705";
+      x.strokeText(txt, size / 2, size / 2); x.fillText(txt, size / 2, size / 2); x.restore(); }
+  }
   if (fr) setStatus("Round " + fr.round + " · " + Math.max(0, (fr.t - num("startMs")) / 1000).toFixed(1) + " s" + (fr.t < num("startMs") ? " · 5 s start wait" : ""), "");
   readings(s);
 }
