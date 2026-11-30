@@ -85,7 +85,9 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .ov{position:fixed;inset:0;z-index:50;background:#140c0c;color:#F6E9D8;display:flex;flex-direction:column;font-family:var(--f-b)}
 .ov[hidden]{display:none}
 .ovb{flex:1;overflow:auto;padding:28px max(16px,4vw);display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:36px;max-width:1200px;margin:0 auto;width:100%}
-@media (max-width:760px){.ovb{grid-template-columns:minmax(0,1fr);gap:18px}.ovb .logo{max-width:220px}}
+@media (max-width:760px){.ovb{grid-template-columns:minmax(0,1fr);gap:18px}}
+.pics{display:flex;flex-direction:column;gap:24px}
+@media (max-width:760px){.pics{flex-direction:row}.pics .logo{width:calc(50% - 12px)}}
 .ovb .logo{width:100%;aspect-ratio:1;border-radius:28px;object-fit:cover;box-shadow:0 14px 40px rgba(0,0,0,.6)}
 .ey{font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:#E9C7A0;margin:0 0 10px}
 .ov h1{font:700 clamp(30px,4.6vw,46px)/1.05 var(--f-h);margin:0;color:#FBEBD6;letter-spacing:-.01em}
@@ -109,10 +111,10 @@ import base64
 b64 = lambda p: 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(ROOT, p), 'rb').read()).decode()
 LOGO, CODER = b64('robot-lab/assets/logo.jpg'), b64('robot-lab/assets/coder.jpg')
 ABOUT = ('<div class="ov" id="about" role="dialog" aria-modal="true" aria-labelledby="abT" hidden><div class="ovb">'
-  '<div><img class="logo" src="' + LOGO + '" alt="LEGASCI Robo Warriors Robotics Team logo"></div><div>'
+  '<div class="pics"><img class="logo" src="' + LOGO + '" alt="LEGASCI Robo Warriors Robotics Team logo"><img class="logo" src="' + CODER + '" alt="Dave Justin Ll. De Asis"></div><div>'
   '<p class="ey">About the app</p><h1 id="abT">MR.D SIMULATOR LEGSCI</h1>'
   '<p class="lede">A robot coding simulator for students: write the same code you upload to the real robot, test it on virtual line tracks and mazes, and fix it before you touch the hardware. Upload a photo of your mat or maze and it is straightened, cropped and sized to fit your robot.</p><hr>'
-  '<p class="ey">Coder and builder</p><div class="who"><img src="' + CODER + '" alt="Dave Justin Ll. De Asis"><div><b>Dave Justin Ll. De Asis</b>'
+  '<p class="ey">Coder and builder</p><div class="who"><div><b>Dave Justin Ll. De Asis</b>'
   '<span class="tag">Coder and builder of the simulation</span></div></div>'
   '<div class="facts"><div class="wide"><p class="ey">What it does</p><ul>'
   '<li><b>Line Sim</b>: LineaViper (4/8/16 sensors), MOTION 2350 Pro (Arduino, 1 to 8 IR sensors) and SPIKE Prime (Pybricks, 1 to 4 colour sensors or a HuskyLens).</li>'
@@ -128,11 +130,10 @@ def hub(apps_js, title_tag=True):
         '<main id="main"></main>\n' + ABOUT + '<script>\n(() => {\n"use strict";\nconst APPS = ' + apps_js + ''';
 const ov = document.getElementById("about"), bar = document.querySelector(".bar i");
 function about(open) { ov.hidden = !open; if (open) { bar.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; })); document.getElementById("go").focus(); } }
-document.getElementById("go").addEventListener("click", () => { about(false); try { localStorage.setItem("mrd-simulator-legsci:seen", "1"); } catch (e) { /* ignore */ } });
+document.getElementById("go").addEventListener("click", () => about(false));
 document.getElementById("aboutBtn").addEventListener("click", () => about(true));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ov.hidden) about(false); });
-let seen = null; try { seen = localStorage.getItem("mrd-simulator-legsci:seen"); } catch (e) { /* ignore */ }
-about(!seen);
+about(true);
 const tabs = document.getElementById("tabs"), main = document.getElementById("main"), frames = {};
 function show(id) {
   if (!APPS.some((a) => a.id === id)) id = APPS[0].id;
