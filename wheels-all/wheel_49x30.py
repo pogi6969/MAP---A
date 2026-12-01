@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy of the UNKNOW ROBOT "Wheel 49 x 30 mm" sumo wheel as a printed hub + silicone mold, now with the SAME motor hole
 and the SAME easy-release mold as all the other hubs (27x33, 34x27, 34x12, 32x12, 32x8, 42x20, 42x30):
-Hub: copied shape (36 mm face = flanges 1.5 thick, 32 mm barrel, 45 deg chamfer under the top flange, tyre 6.5 mm over
+Hub: 30 mm wide, tyre 10 mm thick (29 mm face = flanges 1.5 thick, 25 mm barrel, 45 deg chamfer under the top flange, tyre 10 mm over
 the face), 4 mm deep 2.6 socket from the bottom that sits on the mold pin, closed top with a drill centre mark (drill the
 shaft hole after casting, so no silicone gets in), 0.5 mm chamfer on the bottom edge, 6 notches in the top flange (42 mm+
 hubs, high torque), printed 100 % solid.
@@ -15,7 +15,8 @@ from combine import write_3mf
 import wheel_32x22 as w
 
 D, W = 49, 30
-FD, BD, FT = 36.0, 32.0, 1.5
+TYRE = 10.0                                  # tyre thickness over the hub face
+FD, BD, FT = D - 2 * TYRE, D - 2 * TYRE - 4.0, 1.5    # 29 mm face, 25 mm barrel
 OUT = os.path.join(HERE, 'copy_49x30'); w.OUT = OUT
 os.makedirs(OUT, exist_ok=True)
 
