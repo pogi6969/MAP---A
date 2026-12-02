@@ -4,7 +4,7 @@ Motor (from its drawing): shaft 3 mm D (2.5 flat) x 10, gearbox 12 x 13 x 11 lon
 Motor lies on its flat (12 high, 15.5 wide), shaft at the same place as the old N20 (x 25.9), gearbox front at y 32.5.
 Chassis: the 4 small N20 bracket holes (2.7) are replaced by 4 bigger M3 holes (3.3), 28 mm apart, under the new clamp.
 Clamp: saddle shaped to the can (flat top, round sides), 11 long, sits just behind the gearbox, 0.2 mm press on the can,
-2 ears with M3 holes + nut traps. Print 2.
+2 thin ears (2 mm) with M3 holes: screw head on the ear, nut under the plate (M3 x 10). Print 2.
 Rear wing (F1 style, part of the chassis): raised high on 3 slim swan-neck struts with diamond lightening holes,
 airfoil wing (flat bottom, rounded nose, thin trailing edge) with small swept endplates, "MR.D DRACOBOTS" raised
 on top in 2 lines (reads from behind).
@@ -19,7 +19,7 @@ MX, YF = 25.89, 32.5                      # motor axis x, gearbox front face y (
 GB_L, CAN_L, CAN_D, CAN_H, GB_W = 11.0, 26.7, 15.5, 12.0, 13.0
 S, CL, Y0 = 28.0, 11.0, YF + GB_L + 0.5   # clamp hole spacing, clamp length, clamp start (just behind the gearbox)
 YH = Y0 + CL / 2                          # clamp hole row (right motor); left motor mirrored about lv.YC
-WALL, EAR_T, IN_W, IN_H = 2.4, 4.0, CAN_D + 0.3, CAN_H - 0.2
+WALL, EAR_T, IN_W, IN_H = 2.4, 2.0, CAN_D + 0.3, CAN_H - 0.2
 GAP, POST_D, POST_HOLE = 4.0, 9.0, 2.8    # main board: gap above the motor clamps, post size, M3 self-tap screw hole
 BOARD_Z = lv.T + IN_H + WALL + GAP        # board underside height = clamp top + gap
 
@@ -30,13 +30,12 @@ def clamp():                               # built with the motor axis along y, 
     disc = lambda d: CrossSection.circle(d / 2, 96).translate([0, zc])
     outer = (disc(IN_W + 2 * WALL) ^ band(0, IN_H + WALL, 40)) + band(0, EAR_T, S + 8)
     for s in (1, -1):                      # gussets between ears and saddle
-        outer += CrossSection.hull_points([(s * (IN_W / 2 + WALL - 0.5), 0), (s * (S / 2 - 2.6), EAR_T - 0.01),
-                                           (s * (S / 2 - 2.6), 0), (s * (IN_W / 2 + WALL - 0.3), zc + 2)])
+        outer += CrossSection.hull_points([(s * (IN_W / 2 + WALL - 2.3), 0), (s * (S / 2 - 2.6), EAR_T - 0.01),
+                                           (s * (S / 2 - 2.6), 0), (s * (IN_W / 2 + WALL - 0.8), zc + 2)])
     prof = outer - (disc(IN_W) ^ band(-1, IN_H, 40))
     m = Manifold.extrude(prof, CL).rotate([90, 0, 0]).translate([0, CL, 0])   # profile up (+z), length along +y
     for s in (1, -1):
         m -= Manifold.cylinder(EAR_T + 2, 1.7, 1.7, 32).translate([s * S / 2, CL / 2, -1])
-        m -= Manifold.cylinder(2.5 + 0.01, 3.3, 3.3, 6).translate([s * S / 2, CL / 2, EAR_T - 2.5])   # M3 nut trap (5.7 af)
     return m
 
 
@@ -117,7 +116,7 @@ def build(VER='X16', make_cb=None, CBNAME='crossbar', preview_name='preview_PULS
         r = np.zeros(len(Tr), dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]); r['v'] = Tr
         open(os.path.join(HERE, name), 'wb').write(b'\0' * 80 + np.uint32(len(Tr)).tobytes() + r.tobytes())
     def floor0(m): bb = m.bounding_box(); return m.translate([-(bb[0] + bb[3]) / 2, -(bb[1] + bb[4]) / 2, -bb[2]])
-    for g in glob.glob(os.path.join(HERE, f'*{VER}_PULSE850*.gcode')) + glob.glob(os.path.join(HERE, 'PULSE850_motor_clamp*.gcode')): os.remove(g)
+    for g in sum((glob.glob(os.path.join(HERE, f'LineaViper-{VER}_PULSE850_{n}_PETG_*.gcode')) for n in ('chassis', CBNAME, 'all_items')), []) + glob.glob(os.path.join(HERE, 'PULSE850_motor_clamp*.gcode')): os.remove(g)
     for f in (f'LineaViper-{VER}_PULSE850.stl', f'LineaViper-{VER}_PULSE850_chassis_only.stl'):
         if os.path.exists(os.path.join(HERE, f)): os.remove(os.path.join(HERE, f))
     cbr = cb.rotate([0, 0, 90])                                          # crossbar lying along y
