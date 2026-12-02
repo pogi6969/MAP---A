@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy of the UNKNOW ROBOT "Wheel 49 x 30 mm" sumo wheel as a printed hub + silicone mold, now with the SAME motor hole
 and the SAME easy-release mold as all the other hubs (27x33, 34x27, 34x12, 32x12, 32x8, 42x20, 42x30):
-Hub for the GM25-370 motor: 4 mm D bore 12 mm deep from the motor side (snug, the flat drives it), mold D key fills it.
+Hub for the GM25-370 motor: 4 mm D bore 12 mm deep from the motor side (4.35 bore, 3.75 flat: small gap, slides on, the flat drives it), mold D key fills it.
 Hub: 30 mm wide, tyre 10 mm thick (29 mm face = flanges 1.5 thick, 25 mm barrel, 45 deg chamfer under the top flange, tyre 10 mm over
 the face), 4 mm deep 2.6 socket from the bottom that sits on the mold pin, closed top with a drill centre mark (drill the
 shaft hole after casting, so no silicone gets in), 0.5 mm chamfer on the bottom edge, 6 notches in the top flange (42 mm+
@@ -17,7 +17,7 @@ import wheel_32x22 as w
 
 D, W = 49, 30
 SHAFT_D, SHAFT_FLAT, SHAFT_L = 4.0, 3.5, 12.0   # GM25-370 motor: 4 mm D-shaft, 3.5 across the flat, 12 long
-BORE, FLATC, DEPTH = SHAFT_D + 0.1, SHAFT_FLAT + 0.05 - (SHAFT_D + 0.1) / 2, SHAFT_L   # snug D bore (centre-to-flat)
+BORE, FLATC, DEPTH = SHAFT_D + 0.35, SHAFT_FLAT + 0.25 - (SHAFT_D + 0.35) / 2, SHAFT_L   # D bore with a small gap (printed holes shrink): 4.35, flat 3.75
 TYRE = 10.0                                  # tyre thickness over the hub face
 FD, BD, FT = D - 2 * TYRE, D - 2 * TYRE - 4.0, 1.5    # 29 mm face, 25 mm barrel
 OUT = os.path.join(HERE, 'copy_49x30'); w.OUT = OUT
