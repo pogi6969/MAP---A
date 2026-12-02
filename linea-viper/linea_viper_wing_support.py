@@ -44,7 +44,7 @@ if __name__ == '__main__':
     yl = 2 * lv.YC - p8.YH
     lv.HOLES = [h for h in lv.HOLES if abs(h[2] - 2.7) > 0.01] + [(p8.MX - p8.S / 2, p8.YH, 3.3), (p8.MX + p8.S / 2, p8.YH, 3.3), (p8.MX - p8.S / 2, yl, 3.3), (p8.MX + p8.S / 2, yl, 3.3)]
     A, s0 = lv.VERSIONS['X16']
-    ch = lv.chassis(A) + p8.spoiler()
+    ch = lv.chassis(A) + p8.board_posts() + p8.spoiler()
     sup = wing_support()
     wing_under = box(p8.XT, p8.XL, lv.YC - p8.WING_HALF, lv.YC + p8.WING_HALF, p8.ZB - GAP_Z, p8.ZB)
     print('support/chassis overlap (ties only)', round((sup ^ ch).volume(), 2), 'mm3 | gap under wing clear', round((sup ^ wing_under).volume(), 3),

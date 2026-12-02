@@ -7,7 +7,8 @@ Clamp: saddle shaped to the can (flat top, round sides), 11 long, sits just behi
 2 ears with M3 holes + nut traps. Print 2.
 Rear wing (F1 style, part of the chassis): raised high on 3 slim swan-neck struts with diamond lightening holes,
 airfoil wing (flat bottom, rounded nose, thin trailing edge) with small swept endplates, "MR.D DRACOBOTS" raised
-on top in 2 lines (reads from behind). Edges under 30 deg + 22 mm bridges: prints on the chassis without supports."""
+on top in 2 lines (reads from behind).
+Main board: 4 raised posts on its 4 holes (M3 self-tap), board underside 4 mm above the clamp tops. Edges under 30 deg + 22 mm bridges: prints on the chassis without supports."""
 import os, glob, subprocess
 import numpy as np
 from manifold3d import CrossSection, Manifold, FillRule
@@ -19,6 +20,8 @@ GB_L, CAN_L, CAN_D, CAN_H, GB_W = 11.0, 26.7, 15.5, 12.0, 13.0
 S, CL, Y0 = 28.0, 11.0, YF + GB_L + 0.5   # clamp hole spacing, clamp length, clamp start (just behind the gearbox)
 YH = Y0 + CL / 2                          # clamp hole row (right motor); left motor mirrored about lv.YC
 WALL, EAR_T, IN_W, IN_H = 2.4, 4.0, CAN_D + 0.3, CAN_H - 0.2
+GAP, POST_D, POST_HOLE = 4.0, 9.0, 2.8    # main board: gap above the motor clamps, post size, M3 self-tap screw hole
+BOARD_Z = lv.T + IN_H + WALL + GAP        # board underside height = clamp top + gap
 
 
 def clamp():                               # built with the motor axis along y, ears on z = 0
@@ -35,6 +38,17 @@ def clamp():                               # built with the motor axis along y, 
         m -= Manifold.cylinder(EAR_T + 2, 1.7, 1.7, 32).translate([s * S / 2, CL / 2, -1])
         m -= Manifold.cylinder(2.5 + 0.01, 3.3, 3.3, 6).translate([s * S / 2, CL / 2, EAR_T - 2.5])   # M3 nut trap (5.7 af)
     return m
+
+
+def board_posts():                        # 4 raised posts on the board holes (3.5 in the plate): the board sits above the clamps
+    k = lambda y0, y1: lv.rect(MX - (S + 8) / 2 - 0.5, MX + (S + 8) / 2 + 0.5, y0 - 0.5, y1 + 0.5)
+    keep = k(Y0, Y0 + CL) + k(2 * lv.YC - Y0 - CL, 2 * lv.YC - Y0)        # clamp ears footprint: clamps still drop in from above
+    pts = [(x, y) for x, y, d in lv.HOLES if abs(d - 3.5) < 0.01]
+    c = CrossSection()
+    for x, y in pts: c += lv.circ(x, y, POST_D)
+    c = (c ^ CrossSection([lv.BODY])) - keep
+    for x, y in pts: c -= lv.circ(x, y, POST_HOLE)
+    return Manifold.extrude(c, BOARD_Z)
 
 
 def motor():                               # simple motor model for checks / preview (right motor, shaft towards -y)
@@ -90,7 +104,7 @@ def build(VER='X16', make_cb=None, CBNAME='crossbar', preview_name='preview_PULS
     yl = 2 * lv.YC - YH
     lv.HOLES = [h for h in lv.HOLES if abs(h[2] - 2.7) > 0.01] + [(MX - S / 2, YH, 3.3), (MX + S / 2, YH, 3.3), (MX - S / 2, yl, 3.3), (MX + S / 2, yl, 3.3)]
     A, s0 = lv.VERSIONS[VER]
-    ch, cb = lv.chassis(A), (make_cb(A) if make_cb else lv.crossbar(A, s0))
+    ch, cb = lv.chassis(A) + board_posts(), (make_cb(A) if make_cb else lv.crossbar(A, s0))
     sp = spoiler(); ch = ch + sp
     C = clamp()
     Cm = C.translate([MX, Y0, lv.T])                                 # clamp in place on top of the plate
