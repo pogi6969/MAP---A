@@ -86,11 +86,11 @@ def spoiler():
     return m + raised
 
 
-if __name__ == '__main__':
+def build(VER='X16', make_cb=None, CBNAME='crossbar', preview_name='preview_PULSE850.png'):
     yl = 2 * lv.YC - YH
     lv.HOLES = [h for h in lv.HOLES if abs(h[2] - 2.7) > 0.01] + [(MX - S / 2, YH, 3.3), (MX + S / 2, YH, 3.3), (MX - S / 2, yl, 3.3), (MX + S / 2, yl, 3.3)]
-    A, s0 = lv.VERSIONS['X16']
-    ch, cb = lv.chassis(A), lv.crossbar(A, s0)
+    A, s0 = lv.VERSIONS[VER]
+    ch, cb = lv.chassis(A), (make_cb(A) if make_cb else lv.crossbar(A, s0))
     sp = spoiler(); ch = ch + sp
     C = clamp()
     Cm = C.translate([MX, Y0, lv.T])                                 # clamp in place on top of the plate
@@ -103,12 +103,12 @@ if __name__ == '__main__':
         r = np.zeros(len(Tr), dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]); r['v'] = Tr
         open(os.path.join(HERE, name), 'wb').write(b'\0' * 80 + np.uint32(len(Tr)).tobytes() + r.tobytes())
     def floor0(m): bb = m.bounding_box(); return m.translate([-(bb[0] + bb[3]) / 2, -(bb[1] + bb[4]) / 2, -bb[2]])
-    for g in glob.glob(os.path.join(HERE, '*PULSE850*.gcode')): os.remove(g)
-    for f in ('LineaViper-X16_PULSE850.stl', 'LineaViper-X16_PULSE850_chassis_only.stl'):
+    for g in glob.glob(os.path.join(HERE, f'*{VER}_PULSE850*.gcode')) + glob.glob(os.path.join(HERE, 'PULSE850_motor_clamp*.gcode')): os.remove(g)
+    for f in (f'LineaViper-{VER}_PULSE850.stl', f'LineaViper-{VER}_PULSE850_chassis_only.stl'):
         if os.path.exists(os.path.join(HERE, f)): os.remove(os.path.join(HERE, f))
     cbr = cb.rotate([0, 0, 90])                                          # crossbar lying along y
     clamps = Manifold.compose([C, C.translate([0, CL + 6, 0])])         # 2 pcs in one file
-    items = {'LineaViper-X16_PULSE850_chassis': ch, 'LineaViper-X16_PULSE850_crossbar': cbr, 'PULSE850_motor_clamp_x2': clamps}
+    items = {f'LineaViper-{VER}_PULSE850_chassis': ch, f'LineaViper-{VER}_PULSE850_' + CBNAME: cbr, 'PULSE850_motor_clamp_x2': clamps}
     for nm, m in items.items(): stl(floor0(m), nm + '.stl')
     # all items on one CR-6 SE bed (235 x 235): separate objects, laid out so they fit together
     cbb, clb = floor0(cbr), floor0(C)
@@ -120,7 +120,7 @@ if __name__ == '__main__':
     allm = Manifold.compose([m for _, m in place]); ab = allm.bounding_box()
     assert ab[0] >= 0 and ab[1] >= 0 and ab[3] <= 235 and ab[4] <= 235, ab
     assert sum(1 for i in range(len(place)) for j in range(i) if (place[i][1] ^ place[j][1]).volume() > 0) == 0
-    stl(allm, 'LineaViper-X16_PULSE850_all_items.stl')
+    stl(allm, f'LineaViper-{VER}_PULSE850_all_items.stl')
     SET = {'chassis': {'fill_density': '15%', 'perimeters': '2'}, 'crossbar': {'fill_density': '15%', 'perimeters': '2'},
            'clamp': {'fill_density': '40%', 'perimeters': '3'}}
     import zipfile
@@ -134,7 +134,7 @@ if __name__ == '__main__':
         cfg += f'<object id="{i}" instances_count="1">\n<metadata type="object" key="name" value="{name}{i}"/>\n'
         cfg += ''.join(f'<metadata type="object" key="{k}" value="{v}"/>\n' for k, v in SET[name].items())
         cfg += f'<volume firstid="0" lastid="{len(T) - 1}">\n<metadata type="volume" key="name" value="{name}"/>\n</volume>\n</object>\n'
-    with zipfile.ZipFile(os.path.join(HERE, 'LineaViper-X16_PULSE850_all_items.3mf'), 'w', zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(os.path.join(HERE, f'LineaViper-{VER}_PULSE850_all_items.3mf'), 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
         z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr('3D/3dmodel.model', '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n<resources>\n' + objs + '</resources>\n<build>\n' + items3 + '</build>\n</model>\n')
@@ -145,12 +145,12 @@ if __name__ == '__main__':
         subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), *args, '--output', gc, src], check=True, capture_output=True)
         t = re.search(r'estimated printing time \(normal mode\) = ([^\n]+)', open(gc).read()).group(1)
         os.replace(gc, os.path.join(HERE, base + '_PETG_' + ''.join(n + u for n, u in re.findall(r'(\d+)([dhm])', t)) + '.gcode'))
-    for nm, ex in (('LineaViper-X16_PULSE850_chassis', ['--fill-density', '15%', '--perimeters', '2']), ('LineaViper-X16_PULSE850_crossbar', ['--fill-density', '15%', '--perimeters', '2']),
+    for nm, ex in ((f'LineaViper-{VER}_PULSE850_chassis', ['--fill-density', '15%', '--perimeters', '2']), (f'LineaViper-{VER}_PULSE850_' + CBNAME, ['--fill-density', '15%', '--perimeters', '2']),
                    ('PULSE850_motor_clamp_x2', ['--fill-density', '40%', '--perimeters', '3'])):
         slice_one(os.path.join(HERE, nm + '.stl'), ex + ['--center', '117.5,117.5'], nm)
-    slice_one(os.path.join(HERE, 'LineaViper-X16_PULSE850_all_items.3mf'), ['--dont-arrange'], 'LineaViper-X16_PULSE850_all_items')
+    slice_one(os.path.join(HERE, f'LineaViper-{VER}_PULSE850_all_items.3mf'), ['--dont-arrange'], f'LineaViper-{VER}_PULSE850_all_items')
     print('all items bbox', np.round(ab, 1))
-    print(sorted(f for f in os.listdir(HERE) if 'PULSE850' in f))
+    print(sorted(f for f in os.listdir(HERE) if VER + '_PULSE850' in f or 'clamp' in f))
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 6.2), gridspec_kw={'width_ratios': [1.25, 1]})
     for poly in ch.project().to_polygons(): q = np.asarray(poly); a1.fill(q[:, 0], q[:, 1], color='#d9dee5', ec='#333', lw=0.6)
@@ -167,4 +167,8 @@ if __name__ == '__main__':
     a2.text(MX, lv.T + EAR_T + 3.5, 'M3 holes 28 mm apart', ha='center', fontsize=8)
     a2.text(MX, lv.T + CAN_H + WALL + 2.0, 'clamp shaped to the motor can (15.5 x 12)', ha='center', fontsize=8)
     a2.set_aspect('equal'); a2.set_xlim(MX - 22, MX + 22); a2.set_ylim(-2, 26); a2.set_title('Cut through the clamp: motor can held flat on the plate', fontsize=9)
-    plt.tight_layout(); plt.savefig(os.path.join(HERE, 'preview_PULSE850.png'), dpi=110)
+    plt.tight_layout(); plt.savefig(os.path.join(HERE, preview_name), dpi=110)
+
+
+if __name__ == '__main__':
+    build('X16')
