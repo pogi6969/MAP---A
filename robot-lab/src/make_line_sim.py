@@ -132,6 +132,11 @@ function restore() { let o = null, old = null; try { o = JSON.parse(localStorage
   S.bot = $("bot").value; botUI(false); if (o && o.nS) $("nS").value = String(o.nS);
   $("code").value = S.codes[S.bot] || exampleFor(); }''')
 rep('window.__viper = { S, runSketch, calibrate, transpile, loadTrack };', 'window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg, draw, track: () => ({ MW, MH, gray, w: mat.width }) };')
+VV = open(os.path.join(ROOT, 'robot-lab/assets/viper_versions.json'), encoding='utf-8').read()
+rep('const MM_PX = 2;', 'const CHASSIS_V = ' + VV + ';   // arms + sensor holder of the latest LineaViper X chassis for the X4 / X8 / X16 board\nconst MM_PX = 2;')
+rep('cx.fillStyle = "rgba(36,42,50,.93)"; polyPath(CHASSIS.plate); cx.fill("evenodd");', 'const CV = CHASSIS_V[c.n] || CHASSIS;\n    cx.fillStyle = "rgba(36,42,50,.93)"; polyPath(CV.plate); cx.fill("evenodd");')
+rep('cx.fillStyle = "#4a5562"; polyPath(CHASSIS.crossbar, dx); cx.fill("evenodd");', 'cx.fillStyle = "#4a5562"; polyPath(CV.crossbar, dx); cx.fill("evenodd");')
+rep('<option value="chassis" selected>MR.D LineaViper X16 chassis</option>', '<option value="chassis" selected>MR.D LineaViper X chassis (follows the board)</option>')
 JS = open(os.path.join(ROOT, 'robot-lab/src/line_sim_extra.js'), encoding='utf-8').read()
 rep('/* ---------------- run, record, play back ---------------- */', JS + '\n/* ---------------- run, record, play back ---------------- */')
 open(os.path.join(ROOT, 'robot-lab/src/line_sim.src.html'), 'w', encoding='utf-8').write(s)

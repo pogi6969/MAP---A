@@ -19,7 +19,7 @@ function botUI(changed) {
   $("codeHint").innerHTML = { viper: "Same code as the real robot. <code>#include &lt;LINEAVIPER_X16.h&gt;</code> is fine here.",
     pro: "Arduino sketch for the MOTION 2350 Pro: <code>setup()</code> and <code>loop()</code>, sensor and motor pins from the Robot tab.",
     spike: "Pybricks program for SPIKE Prime, same as on code.pybricks.com. Load example makes one for your sensors." }[b];
-  $("robotHint").textContent = { viper: "The MR.D chassis look uses your X16 chassis: wheels 101 mm apart, sensor bar 124 mm ahead of the wheels. Sensor 0 is the left end of the bar.",
+  $("robotHint").textContent = { viper: "MR.D LineaViper X chassis (PULSE 850 motors, F1 wing): the arms and sensor holder follow the board (X4, X8 with its sensor window, X16). Wheels 101 mm apart, sensors 124 mm ahead. Sensor 0 is the left end.",
     pro: "Sensor pins are listed left to right (digital IR modules: HIGH on black). Motors: M1 = left, M2 = right.",
     spike: "Colour sensor ports left to right, motor ports left,right. Tick HuskyLens for camera line tracking." }[b];
   $("calIns").hidden = b === "pro";
