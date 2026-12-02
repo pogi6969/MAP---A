@@ -270,17 +270,9 @@ function drawView(upto) {
     const S = M.S; S.frames = upto != null && st.pick ? st.pick.frames : []; S.maps = st.pick ? st.pick.maps : []; S.idx = upto || 0; M.draw();
     const src = ME.document.getElementById("board"); cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0); return;
   }
-  if (!V) return;
-  const t = V.track(), w = t.w, h = t.gray.length / t.w; cv.width = w; cv.height = h;
-  const x = cv.getContext("2d"), id = x.createImageData(w, h);
-  for (let i = 0, j = 0; i < t.gray.length; i++, j += 4) { const v = t.gray[i] < 128 ? 30 : 236; id.data[j] = id.data[j + 1] = id.data[j + 2] = v; id.data[j + 3] = 255; }
-  x.putImageData(id, 0, 0);
-  const k = w / t.MW, s = V.S.start, F = st.frames;
-  if (F.length && upto != null) {
-    x.strokeStyle = "#D4261C"; x.lineWidth = Math.max(2, w / 300); x.beginPath();
-    for (let i = 0; i <= upto; i++) i ? x.lineTo(F[i].x * k, F[i].y * k) : x.moveTo(F[i].x * k, F[i].y * k); x.stroke();
-    const f = F[upto]; dot(x, f.x * k, f.y * k, f.th, w);
-  } else dot(x, s.x * k, s.y * k, s.th, w);
+  if (!V) return;                          // draw with the simulator itself: your real robot (Viper X16 chassis) on the track
+  V.S.frames = upto != null && st.frames.length ? st.frames : []; V.S.idx = upto || 0; V.S.playing = false; V.draw();
+  const src = E.document.getElementById("arena"); cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0);
 }
 function dot(x, px, py, th, w) {
   const r = Math.max(6, w / 90); x.fillStyle = "#E9B44C"; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();

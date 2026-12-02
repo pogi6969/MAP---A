@@ -13,6 +13,7 @@ function botUI(changed) {
     $("pitch").value = b === "viper" ? { 4: 16, 8: 12, 16: 8 }[sel.value] : B.pitch; $("ahead").value = B.ahead; $("base").value = B.base; $("vmax").value = B.vmax;
     if (B.pins) { $("pins").value = B.pins.split(",").slice(0, +sel.value).join(","); $("mpins").value = B.mpins; }
     if (b !== "viper") $("look").value = "simple";
+    else { $("look").value = "chassis"; $("base").value = Math.round(CHASSIS.base); $("ahead").value = Math.round(CHASSIS.ahead); }   // the Viper always looks and drives like your X16 chassis
   }
   document.querySelectorAll("[data-bots]").forEach((el) => { el.hidden = !el.dataset.bots.split(" ").includes(b); });
   $("codeHint").innerHTML = { viper: "Same code as the real robot. <code>#include &lt;LINEAVIPER_X16.h&gt;</code> is fine here.",
