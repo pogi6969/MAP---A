@@ -128,7 +128,7 @@ def build(VER='X16', make_cb=None, CBNAME='crossbar', preview_name='preview_PULS
     cbb, clb = floor0(cbr), floor0(C)
     bc = ch.bounding_box(); ox, oy = 4 - bc[0], 117.5 - (bc[1] + bc[4]) / 2
     place = [('chassis', ch.translate([ox, oy, 0])),
-             ('crossbar', cbb.translate([ox + bc[3] + 14, 117.5, 0])),
+             ('crossbar', cbb.translate([ox + bc[3] + max(14, 2 + (cbb.bounding_box()[3] - cbb.bounding_box()[0]) / 2), 117.5, 0])),
              ('clamp', clb.translate([ox + 130, 117.5 - 10, 0])),                # between the sensor arms
              ('clamp', clb.translate([ox + 130, 117.5 + 10, 0]))]
     allm = Manifold.compose([m for _, m in place]); ab = allm.bounding_box()
