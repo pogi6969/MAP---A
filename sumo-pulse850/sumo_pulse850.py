@@ -23,10 +23,11 @@ CB, LT = 2.3, 1.2                                 # centre wire slot half width,
 Y0 = CB + LT                                      # can back |y|
 GF = Y0 + CAN_L + GB_L                            # gearbox face |y|
 WY0 = GF + 0.3                                    # wheel inner face |y|
-S = WY0 + WW                                      # half width (wheel outer face flush with the side)
+SW = WY0 + WW                                     # wheel outer face |y|
+S = 47.6 + 1.2                                    # body half width = board edge + wall (wheels stick out past it)
 RE = WY0 - 2.5                                    # holder outer end |y|
-WT, FL, H = 1.2, 1.26, 22.0                        # wall, floor, wall height
-XR, RB, XF, FW = -21.0, 5.0, 41.0, 5.0            # rear face, rear bar, front wall inner face, front wall
+WT, FL, H = 1.2, 1.26, 18.5                        # wall, floor, wall height
+XR, RB, XF, FW = -18.0, 3.0, 37.0, 3.0            # rear face, rear bar, front wall inner face, front wall (board 57.2 fits)
 BL, BH = 10.0, 8.0                               # blade length, blade height at the front wall
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
 RW = 2.0                                          # ring wall
@@ -73,7 +74,7 @@ def chassis():
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
         for y in (HY, -HY): m += cyl(x, y, 0, ZB, 6) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
-    for a, b in ((WY0 - 1.2, S + 1), (-S - 1, 1.2 - WY0)):                                  # wheel notches at the edges
+    for a, b in ((WY0 - 1.2, SW + 1), (-SW - 1, 1.2 - WY0)):                                  # wheel notches at the edges
         m -= box(XA - WD / 2 - 1.5, XA + WD / 2 + 1.5, a, b, -1, H + 1)
     for y in (20, -20): m -= box(XF - 1, XF + FW + 1, y - 6.5, y + 6.5, BH + 1.5, BH + 9.5)  # front sensor windows
     for x in (BXC - HX, BXC + HX):
@@ -90,7 +91,7 @@ def motor(s):                                      # can back at |y| = Y0, gearb
 
 CH = chassis()
 MOT = motor(1) + motor(-1)
-WHEELS = xz(disc(XA, WD), -S, -WY0) + xz(disc(XA, WD), WY0, S)
+WHEELS = xz(disc(XA, WD), -SW, -WY0) + xz(disc(XA, WD), WY0, SW)
 BOARD = box(BXC - 28.6, BXC + 28.6, -47.6, 47.6, ZB, ZB + 1.6)
 if __name__ == '__main__':
     b = CH.bounding_box()
@@ -105,7 +106,7 @@ if __name__ == '__main__':
     for g in glob.glob(os.path.join(HERE, '*.gcode')): os.remove(g)
     gc = os.path.join(HERE, 'sumo_pulse850_chassis.gcode')
     subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), '--layer-height', '0.32', '--perimeters', '1',
-                    '--fill-density', '8%', '--fill-pattern', 'lightning', '--top-solid-layers', '2', '--bottom-solid-layers', '2', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05', '--external-perimeter-speed', '90', '--small-perimeter-speed', '80', '--perimeter-speed', '120', '--solid-infill-speed', '140', '--top-solid-infill-speed', '100', '--gap-fill-speed', '100', '--first-layer-speed', '50', '--fill-density', '5%',
+                    '--fill-density', '8%', '--fill-pattern', 'lightning', '--top-solid-layers', '2', '--bottom-solid-layers', '2', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05', '--external-perimeter-speed', '90', '--small-perimeter-speed', '80', '--perimeter-speed', '120', '--solid-infill-speed', '140', '--top-solid-infill-speed', '100', '--gap-fill-speed', '100', '--first-layer-speed', '50', '--fill-density', '5%', '--default-acceleration', '2000', '--perimeter-acceleration', '2000', '--external-perimeter-acceleration', '2000', '--infill-acceleration', '2000', '--solid-infill-acceleration', '2000', '--top-solid-infill-acceleration', '2000',
                     '--center', '117.5,117.5', '--output', gc, stl], check=True, capture_output=True)
     t = re.search(r'estimated printing time \(normal mode\) = ([^\n]+)', open(gc).read()).group(1)
     out = os.path.join(HERE, 'sumo_pulse850_chassis_PETG_' + ''.join(n + u for n, u in re.findall(r'(\d+)([dhm])', t)) + '.gcode'); os.replace(gc, out)
