@@ -17,7 +17,7 @@ set_circular_segments(64)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAN_D, CAN_F, CAN_L, GB_W, GB_H, GB_L, SH_L = 15.5, 12.0, 26.7, 13.0, 12.0, 11.0, 10.0   # PULSE 850
 WD, WW, CLR = 34.0, 12.0, 1.0                     # wheel, ground clearance under the floor
-AZ = 1.6 + 2.0 + CAN_F / 2 + 0.1                 # floor + ring wall + half can: motor sits right on the floor (9.7)
+AZ = 1.26 + 2.0 + CAN_F / 2 + 0.1                 # floor + ring wall + half can: motor sits right on the floor (9.7)
 XA = 11.0                                         # axle x (both motors)
 CB, LT = 2.3, 1.2                                 # centre wire slot half width, can-back lip
 Y0 = CB + LT                                      # can back |y|
@@ -25,7 +25,7 @@ GF = Y0 + CAN_L + GB_L                            # gearbox face |y|
 WY0 = GF + 0.3                                    # wheel inner face |y|
 S = WY0 + WW                                      # half width (wheel outer face flush with the side)
 RE = WY0 - 2.5                                    # holder outer end |y|
-WT, FL, H = 2.0, 1.6, 24.0                        # wall, floor, wall height
+WT, FL, H = 1.2, 1.26, 22.0                        # wall, floor, wall height
 XR, RB, XF, FW = -21.0, 5.0, 41.0, 5.0            # rear face, rear bar, front wall inner face, front wall
 BL, BH = 18.0, 12.0                               # blade length, blade height at the front wall
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
@@ -66,6 +66,7 @@ def chassis():
     for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), 0, H)
     m += box(XR, XR + RB, -S, S, 0, H) + box(XF, XF + FW, -S, S, 0, H)
     m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, 0, BH), box(TIP - 0.01, TIP, -BT, BT, 0, 0.8)]))
+    for x0, x1 in ((XR + RB + 2, XA - 11.85), (XA + 11.85, XF - 2)): m -= box(x0, x1, -31, 31, -1, FL + 1)   # floor lightening windows
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
         for y in (HY, -HY): m += cyl(x, y, 0, ZB, 7) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
@@ -100,8 +101,8 @@ if __name__ == '__main__':
     stl = os.path.join(HERE, 'sumo_pulse850_chassis.stl'); open(stl, 'wb').write(b'\0' * 80 + np.uint32(len(T)).tobytes() + r.tobytes())
     for g in glob.glob(os.path.join(HERE, '*.gcode')): os.remove(g)
     gc = os.path.join(HERE, 'sumo_pulse850_chassis.gcode')
-    subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), '--layer-height', '0.32', '--perimeters', '2',
-                    '--fill-density', '8%', '--fill-pattern', 'lightning', '--top-solid-layers', '2', '--bottom-solid-layers', '2', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05',
+    subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), '--layer-height', '0.32', '--perimeters', '1',
+                    '--fill-density', '8%', '--fill-pattern', 'lightning', '--top-solid-layers', '2', '--bottom-solid-layers', '2', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05', '--external-perimeter-speed', '90', '--small-perimeter-speed', '80', '--perimeter-speed', '120', '--solid-infill-speed', '140', '--top-solid-infill-speed', '100', '--gap-fill-speed', '100', '--first-layer-speed', '50', '--fill-density', '5%',
                     '--center', '117.5,117.5', '--output', gc, stl], check=True, capture_output=True)
     t = re.search(r'estimated printing time \(normal mode\) = ([^\n]+)', open(gc).read()).group(1)
     out = os.path.join(HERE, 'sumo_pulse850_chassis_PETG_' + ''.join(n + u for n, u in re.findall(r'(\d+)([dhm])', t)) + '.gcode'); os.replace(gc, out)
