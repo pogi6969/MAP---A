@@ -53,7 +53,8 @@ def holder():                                     # one slit ring for both motor
     m = xz(outer, -RE, RE) - xz(bore, Y0, RE + 1) - xz(bore, -RE - 1, -Y0)
     m -= xz(can_p(CAN_D - 2, CAN_F - 2), -Y0 - 1, Y0 + 1)                                    # 1 mm lips stop the can backs
     m -= box(XA - 6.75, XA + 6.75, -CB, CB, AZ - 5, 60)                                      # wire slot
-    m += box(XA - 6.75, XA + 6.75, -0.6, 0.6, AZ - 5, top)                                   # separator between the motors
+    m -= box(XA - 12, XA, -CB, CB, FZ, 60)                                                   # wire exits out the back, both sides of the separator
+    m += box(XA - 9.85, XA + 6.75, -0.6, 0.6, AZ - 5, top)                                   # separator between the motors
     m -= xz(rect(XA - 0.6, XA + 0.6, roof + 0.4, top + 6), -RE - 1, RE + 1)                  # slit over a 0.4 skin (cut after printing)
     for y in (9, 24, -9, -24):                                                               # M2 pinch screws from the rear
         m -= Manifold.cylinder(5, 1.15).rotate([0, 90, 0]).translate([XA - 5, y, top + 2])
