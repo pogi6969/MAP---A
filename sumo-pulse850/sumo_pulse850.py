@@ -53,8 +53,8 @@ def holder():                                     # one slit ring for both motor
     m = xz(outer, -RE, RE) - xz(bore, Y0, RE + 1) - xz(bore, -RE - 1, -Y0)
     m -= xz(can_p(CAN_D - 2, CAN_F - 2), -Y0 - 1, Y0 + 1)                                    # 1 mm lips stop the can backs
     m -= box(XA - 6.75, XA + 6.75, -CB, CB, AZ - 5, 60)                                      # wire slot
-    m -= box(XA - 12, XA, -CB, CB, FZ, 60)                                                   # wire exits out the back, both sides of the separator
-    m += box(XA - 9.85, XA + 6.75, -0.6, 0.6, AZ - 5, top)                                   # separator between the motors
+    m += box(XA - 6.75, XA + 6.75, -0.6, 0.6, AZ - 5, top)                                   # separator between the motors
+    m -= Manifold.cylinder(4, 2.8, -1, 24).rotate([90, 0, 0]).translate([XA, 2, AZ])           # 5.6 mm hole through the separator: 2 thick wires
     m -= xz(rect(XA - 0.6, XA + 0.6, roof + 0.4, top + 6), -RE - 1, RE + 1)                  # slit over a 0.4 skin (cut after printing)
     for y in (9, 24, -9, -24):                                                               # M2 pinch screws from the rear
         m -= Manifold.cylinder(5, 1.15).rotate([0, 90, 0]).translate([XA - 5, y, top + 2])
@@ -70,7 +70,7 @@ def chassis():
     for x0, x1 in ((XR + RB + 2, XA - 11.85), (XA + 11.85, XF - 2)): m -= box(x0, x1, -31, 31, -1, FL + 1)   # floor lightening windows
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
-        for y in (HY, -HY): m += cyl(x, y, 0, ZB, 7) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
+        for y in (HY, -HY): m += cyl(x, y, 0, ZB, 6) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
     for a, b in ((WY0 - 1.2, S + 1), (-S - 1, 1.2 - WY0)):                                  # wheel notches at the edges
         m -= box(XA - WD / 2 - 1.5, XA + WD / 2 + 1.5, a, b, -1, H + 1)
     for y in (20, -20): m -= box(XF - 1, XF + FW + 1, y - 6.5, y + 6.5, BH + 1.5, BH + 9.5)  # front sensor windows
