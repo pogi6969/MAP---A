@@ -8,8 +8,8 @@ face flush with the body. Holder = one long slit ring shaped to the can (flats t
 a 1 mm lip in the middle stops each can back, centre slot open on top for the motor wires. 4 x M2 x 8 pinch screws
 from the rear (clearance in the rear ear, self-tap in the front ear). The slit keeps a 0.4 mm printed skin so the
 bore roof bridges cleanly: cut it with a knife after printing. Motors slide in from the side notches, can first,
-before the wheels. Cytron MOTION 2350 Pro (95.2 x 57.2) screws on top: 4 posts, M3 self-tap holes 88 x 48 apart
-(LEGO pitch, assumed), board 1.5 mm above the wheels. x forward, y left, z up, floor bottom z = 0 (1 mm clearance)."""
+before the wheels. Cytron MOTION 2350 Pro (95.2 x 57.2) screws on top: 4 posts, M3 self-tap holes 72 x 48 apart
+(Cytron drawing), board 1.5 mm above the wheels. x forward, y left, z up, floor bottom z = 0 (1 mm clearance)."""
 import os, re, glob, subprocess
 import numpy as np
 from manifold3d import Manifold, CrossSection, JoinType, set_circular_segments
@@ -31,7 +31,7 @@ BL, BH = 18.0, 12.0                               # blade length, blade height a
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
 RW = 2.0                                          # ring wall
 FZ = FL                                           # floor on the bed
-ZB, BXC, HX, HY = AZ + WD / 2 + 1.5, XA, 24.0, 44.0     # board underside, board centre x, hole half spacings
+ZB, BXC, HX, HY = AZ + WD / 2 + 1.5, XA, 24.0, 36.0     # board underside, board centre x, hole half spacings
 
 
 def box(x0, x1, y0, y1, z0, z1): return Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
