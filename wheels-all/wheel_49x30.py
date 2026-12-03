@@ -6,8 +6,8 @@ Hub: 30 mm wide, tyre 10 mm thick (29 mm face = flanges 1.5 thick, 25 mm barrel,
 the face), 4 mm deep 2.6 socket from the bottom that sits on the mold pin, closed top with a drill centre mark (drill the
 shaft hole after casting, so no silicone gets in), 0.5 mm chamfer on the bottom edge, 6 notches in the top flange (42 mm+
 hubs, high torque), printed 100 % solid.
-Mold now SPLIT in 2 halves bolted with M3 (2 per side, 1 per side on small cups): unbolt, pull apart, tyre + hub come out.
-(Old) Mold: the standard one-piece cup: 2.4 base, 2.0 wall, 1.6 spill rim, 1.5 deg draft (wider at the top, so the tyre slides
+Mold: back to ONE piece (the split one kept splitting): 3 deg draft (was 1.5) + 2 push-out holes under the hub (push with a pin/screwdriver).
+Old mold: the standard one-piece cup: 2.4 base, 2.0 wall, 1.6 spill rim, 1.5 deg draft (wider at the top, so the tyre slides
 out), lead-in chamfer, one centre pin. No D key, no side pin, nothing that locks the tyre in: easy to release."""
 import os
 import numpy as np
@@ -63,6 +63,19 @@ def mold_halves():                                  # split mold: 2 halves bolte
     return A, B
 
 
+def mold_cup():                                     # one-piece cup like the old one (no split): 3 deg draft + 2 push-out holes under the hub
+    k0, k1 = BASE - 0.01, BASE + DEPTH - 0.6
+    key = w.dbore(k0, k1 - 0.8, BORE - 0.2, FLATC - 0.1) + (w.dbore(k1 - 0.81, k1, BORE - 0.2, FLATC - 0.1) ^ cyl(k1 - 0.81, k1, BORE - 0.2, BORE - 1.4))
+    key += cyl(BASE - 0.01, BASE + 0.45, BORE + 0.6, BORE - 0.2)
+    top, ro = BASE + W + 0.2, D / 2 + (W + 0.2) * np.tan(np.radians(3.0))
+    cup = mold(D, W) - cyl(BASE, BASE + 3.3, 2 * PIN + 1, 2 * PIN + 1)
+    cup -= cyl(BASE, top + 0.01, D, 2 * ro) + cyl(top - 0.8, top + 0.01, 2 * ro, 2 * ro + 1.6)   # wider draft: slides out
+    cup += key
+    r = (BORE / 2 + FD / 2) / 2
+    for x in (r, -r): cup -= Manifold.cylinder(BASE + 2, 1.5, 1.5, 24).translate([x, 0, -1])   # push hub + tyre out from below
+    return cup
+
+
 def preview(H, M, path):
     import matplotlib; matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -82,8 +95,8 @@ def preview(H, M, path):
 if __name__ == '__main__':
     import glob
     for g in glob.glob(os.path.join(OUT, '*.gcode')): os.remove(g)
-    H = hub(); A, B = mold_halves(); M = A + B
-    GAPX = 8.0; Mp = Manifold.compose([A.translate([-GAPX / 2, 0, 0]), B.translate([GAPX / 2, 0, 0])])
+    H = hub(); M = mold_cup()
+    Mp = M
     print('hub^mold overlap', round((H.translate([0, 0, BASE]) ^ M).volume(), 3), '| parts', len(H.decompose()), len(M.decompose()),
           '| key clearance', 0.1, '| bore', BORE, 'flat across', round(BORE / 2 + FLATC, 2), 'depth', DEPTH, '| tyre over face', (D - FD) / 2)
     stl(H, f'{sub}/hub_{tag}.stl'); stl(Mp, f'{sub}/mold_{tag}.stl')
@@ -91,7 +104,7 @@ if __name__ == '__main__':
     both = Manifold.compose([Mp, H.translate([xh, 0, 0])]); b = both.bounding_box()
     stl(both.translate([-(b[0] + b[3]) / 2, 0, 0]), f'{sub}/hub_and_mold_{tag}.stl')
     sx = 117.5 - (b[0] + b[3]) / 2
-    write_3mf(os.path.join(OUT, f'hub_and_mold_{tag}.3mf'), [('mold', A, sx - GAPX / 2, 117.5), ('mold', B, sx + GAPX / 2, 117.5), ('hub', H, xh + sx, 117.5)])
+    write_3mf(os.path.join(OUT, f'hub_and_mold_{tag}.3mf'), [('mold', M, sx, 117.5), ('hub', H, xh + sx, 117.5)])
     print(w.slice_gcode(os.path.join(OUT, f'hub_{tag}.stl'), HUB_ARGS + ['--center', '117.5,117.5'], f'hub_{tag}'))
     print(w.slice_gcode(os.path.join(OUT, f'mold_{tag}.stl'), MOLD_ARGS + ['--center', '117.5,117.5'], f'mold_{tag}'))
     print(w.slice_gcode(os.path.join(OUT, f'hub_and_mold_{tag}.3mf'), ['--dont-arrange'], f'hub_and_mold_{tag}'))
