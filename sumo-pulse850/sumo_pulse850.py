@@ -1,81 +1,94 @@
 #!/usr/bin/env python3
-"""Minimal sumo chassis, ONE PIECE, < 1 h print: 2 x PULSE 850 in line (can 15.5 round / 12 flats x 26.7, gearbox
-13 x 12 x 11, 3 mm D shaft x 10), Viper 34 x 12 wheels in edge notches (wheels-all: WHEEL=viper wheel_49x30.py),
-Cytron MOTION 2350 Pro (95.2 x 57.2) on 4 posts, M3 self-tap 88 x 48 apart (LEGO pitch, assumed), 1.5 mm above the wheels.
-Open rib frame (no floor plate). Holder: centre block (separator wall between the motors, 1 mm lips stop the can backs, wire pockets open on top) +
-a ring on each gearbox. Slit rings, M2 x 8 pinch screws from the rear (clearance in the rear ear, self-tap in the
-front ear); each slit keeps a 0.4 mm printed skin so the bore roof bridges: cut it with a knife after printing.
-Motors slide in from the side notches, can first, before the wheels. Front = low wedge blade.
-x forward, y left, z up, axle at x = 0, floor bottom z = 0 (1 mm ground clearance)."""
+"""Small sumo chassis in the style of the grey reference (box, low wedge blade, 2 front sensor windows, top screw holes,
+5 mm rear bar), ONE PIECE with the motor holder, for 2 x PULSE 850 (can 15.5 round / 12 across the flats x 26.7,
+gearbox 13 x 12 x 11, 3 mm D shaft x 10) and Viper 34 x 12 wheels (wheels-all: WHEEL=viper wheel_49x30.py).
+Floor raised to the motor ring bottom (motors sit on the floor, ribs below it), separator wall between the motors.
+Motors IN LINE on one axle, back to back, gearboxes out to the edges; wheels sit in notches at the side edges, outer
+face flush with the body. Holder = one long slit ring shaped to the can (flats top/bottom) with gearbox clearance;
+a 1 mm lip in the middle stops each can back, centre slot open on top for the motor wires. 4 x M2 x 8 pinch screws
+from the rear (clearance in the rear ear, self-tap in the front ear). The slit keeps a 0.4 mm printed skin so the
+bore roof bridges cleanly: cut it with a knife after printing. Motors slide in from the side notches, can first,
+before the wheels. Cytron MOTION 2350 Pro (95.2 x 57.2) screws on top: 4 posts, M3 self-tap holes 88 x 48 apart
+(LEGO pitch, assumed), board 1.5 mm above the wheels. x forward, y left, z up, floor bottom z = 0 (1 mm clearance)."""
 import os, re, glob, subprocess
 import numpy as np
 from manifold3d import Manifold, CrossSection, JoinType, set_circular_segments
-set_circular_segments(32)
+set_circular_segments(64)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAN_D, CAN_F, CAN_L, GB_W, GB_H, GB_L, SH_L = 15.5, 12.0, 26.7, 13.0, 12.0, 11.0, 10.0   # PULSE 850
-WD, WW, CLR = 34.0, 12.0, 1.0                     # wheel, ground clearance
+WD, WW, CLR = 34.0, 12.0, 1.0                     # wheel, ground clearance under the floor
 AZ = WD / 2 - CLR                                 # axle height (16)
-SP, LT, Y0 = 0.6, 1.0, 3.2                        # separator half thickness, can-back lip, can back |y|
+XA = 11.0                                         # axle x (both motors)
+CB, LT = 2.3, 1.2                                 # centre wire slot half width, can-back lip
+Y0 = CB + LT                                      # can back |y|
 GF = Y0 + CAN_L + GB_L                            # gearbox face |y|
 WY0 = GF + 0.3                                    # wheel inner face |y|
-S = WY0 + WW                                      # half width (wheel outer face flush)
-YC, R0, R1 = Y0 + 7, GF - 9.5, GF - 2.5          # centre block |y| < YC, gearbox ring |y| R0..R1
-RW, WT, FL, HR = 1.6, 1.6, 1.26, 5.0              # ring wall, rim wall, floor, rim height
-XB, XW, BL, BH = -28.6, 19.5, 10.0, 6.0          # rear face, blade back face, blade length, blade height
-ZB, HX, HY = AZ + WD / 2 + 1.5, 24.0, 44.0        # board underside, hole half spacings
+S = WY0 + WW                                      # half width (wheel outer face flush with the side)
+RE = WY0 - 2.5                                    # holder outer end |y|
+WT, FL, H = 2.0, 1.6, 24.0                        # wall, floor, wall height
+XR, RB, XF, FW = -21.0, 5.0, 41.0, 5.0            # rear face, rear bar, front wall inner face, front wall
+BL, BH = 18.0, 12.0                               # blade length, blade height at the front wall
+TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
+RW = 2.0                                          # ring wall
+FZ = AZ - CAN_F / 2 - 0.1 - RW                    # floor top = motor ring bottom (motors not raised)
+ZB, BXC, HX, HY = AZ + WD / 2 + 1.5, XA, 24.0, 44.0     # board underside, board centre x, hole half spacings
 
 
 def box(x0, x1, y0, y1, z0, z1): return Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
-def cyl(x, y, z0, z1, d): return Manifold.cylinder(z1 - z0, d / 2, -1, 24).translate([x, y, z0])
+def cyl(x, y, z0, z1, d): return Manifold.cylinder(z1 - z0, d / 2).translate([x, y, z0])
 def xz(cs, y0, y1): return Manifold.extrude(cs, y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0])   # (x, z) profile along y
-def disc(d): return CrossSection.circle(d / 2).translate([0, AZ])
+def disc(x, d): return CrossSection.circle(d / 2).translate([x, AZ])
 def rect(x0, x1, z0, z1): return CrossSection.square([x1 - x0, z1 - z0]).translate([x0, z0])
-def can_p(d, f): return disc(d) ^ rect(-9, 9, AZ - f / 2, AZ + f / 2)
-def gb_p(c=0.0): return rect(-GB_W / 2 - c, GB_W / 2 + c, AZ - GB_H / 2 - c / 2, AZ + GB_H / 2 + c / 2)
-BORE = can_p(CAN_D + 0.2, CAN_F + 0.2) + gb_p(0.2)
-ROOF = AZ + CAN_F / 2 + 0.1; TOP = ROOF + RW
 
 
-def ring(y0, y1, screws):                         # slit ring block, ears, M2 pinch screws from the rear
-    o = BORE.offset(RW, JoinType.Round) + rect(-CAN_D / 2 - 0.1 - RW, CAN_D / 2 + 0.1 + RW, 0, AZ) + rect(-3.6, 3.6, TOP - 1, TOP + 4)
-    m = xz(o, y0, y1) - xz(rect(-0.6, 0.6, ROOF + 0.4, TOP + 6), y0 - 1, y1 + 1)
-    for y in screws:
-        m -= Manifold.cylinder(5, 1.15).rotate([0, 90, 0]).translate([-5, y, TOP + 2]) + Manifold.cylinder(5, 0.8).rotate([0, 90, 0]).translate([0, y, TOP + 2])
+def can_p(d, f): return disc(XA, d) ^ rect(XA - 9, XA + 9, AZ - f / 2, AZ + f / 2)
+def gb_p(c=0.0): return rect(XA - GB_W / 2 - c, XA + GB_W / 2 + c, AZ - GB_H / 2 - c / 2, AZ + GB_H / 2 + c / 2)
+
+
+def holder():                                     # one slit ring for both motors, in line
+    bore = can_p(CAN_D + 0.2, CAN_F + 0.2) + gb_p(0.2)
+    roof = AZ + CAN_F / 2 + 0.1; top = roof + RW
+    outer = bore.offset(RW, JoinType.Round) + rect(XA - CAN_D / 2 - 0.1 - RW, XA + CAN_D / 2 + 0.1 + RW, FZ - FL, AZ)
+    outer += rect(XA - 3.6, XA + 3.6, top - 1, top + 4)                                     # ears
+    m = xz(outer, -RE, RE) - xz(bore, Y0, RE + 1) - xz(bore, -RE - 1, -Y0)
+    m -= xz(can_p(CAN_D - 2, CAN_F - 2), -Y0 - 1, Y0 + 1)                                    # 1 mm lips stop the can backs
+    m -= box(XA - 6.75, XA + 6.75, -CB, CB, AZ - 5, 60)                                      # wire slot
+    m += box(XA - 6.75, XA + 6.75, -0.6, 0.6, AZ - 5, top)                                   # separator between the motors
+    m -= xz(rect(XA - 0.6, XA + 0.6, roof + 0.4, top + 6), -RE - 1, RE + 1)                  # slit over a 0.4 skin (cut after printing)
+    for y in (9, 24, -9, -24):                                                               # M2 pinch screws from the rear
+        m -= Manifold.cylinder(5, 1.15).rotate([0, 90, 0]).translate([XA - 5, y, top + 2])
+        m -= Manifold.cylinder(5, 0.8).rotate([0, 90, 0]).translate([XA, y, top + 2])
     return m
 
 
-def holder():
-    rm = (R0 + R1) / 2
-    m = ring(-YC, YC, (Y0 + 4, -Y0 - 4)) + ring(R0, R1, (rm,)) + ring(-R1, -R0, (-rm,))
-    m -= xz(BORE, Y0, R1 + 1) + xz(BORE, -R1 - 1, -Y0)
-    for a, b in ((SP, Y0 + 1), (-Y0 - 1, -SP)): m -= xz(can_p(CAN_D - 2, CAN_F - 2), a, b)  # 1 mm lips, terminals pass
-    for a, b in ((SP, Y0 - LT), (LT - Y0, -SP)): m -= box(-6.75, 6.75, a, b, AZ - 5, 60)    # wire pockets, separator between
+def chassis():
+    m = box(XR, XF + FW, -S, S, FZ - FL, FZ)                                                 # raised floor, motors sit on it
+    for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, 0, FZ - FL)    # ribs under the floor (print support)
+    for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), 0, H)
+    m += box(XR, XR + RB, -S, S, 0, H) + box(XF, XF + FW, -S, S, 0, H)
+    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, 0, BH), box(TIP - 0.01, TIP, -BT, BT, 0, 0.8)]))
+    m += holder()
+    for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
+        for y in (HY, -HY): m += cyl(x, y, 0, ZB, 7) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
+    for a, b in ((WY0 - 1.2, S + 1), (-S - 1, 1.2 - WY0)):                                  # wheel notches at the edges
+        m -= box(XA - WD / 2 - 1.5, XA + WD / 2 + 1.5, a, b, -1, H + 1)
+    for y in (20, -20): m -= box(XF - 1, XF + FW + 1, y - 6.5, y + 6.5, BH + 1.5, BH + 9.5)  # front sensor windows
+    for x in (BXC - HX, BXC + HX):
+        for y in (HY, -HY): m -= cyl(x, y, ZB - 10, ZB + 1, 2.6)                            # M3 self-tap
+    for x in (XF + FW / 2, XR + RB / 2):
+        for y in (30, -30): m -= cyl(x, y, H - 8, H + 1, 2.6)                               # lid screw holes
     return m
 
 
-def chassis():                                    # open rib frame (no floor plate): rear rim, spine, side ribs, axle rib, blade
-    m = box(XB, XB + WT, -S, S, 0, HR)
-    for y in (0, 37, -37): m += box(XB, XW, y - WT / 2, y + WT / 2, 0, HR)
-    m += Manifold.hull(Manifold.compose([box(XW, XW + 0.01, -S, S, 0, BH), box(XW + BL - 0.01, XW + BL, 8 - S, S - 8, 0, 0.8)]))   # blade
-    m += holder() + box(-WT / 2, WT / 2, -R0, R0, 0, 8)
-    for x in (-HX, HX):
-        for y in (HY, -HY): m += cyl(x, y, 0, ZB, 6)
-    for y in (37, -37): m += box(-HX - WT / 2, -HX + WT / 2, min(y, np.sign(y) * HY), max(y, np.sign(y) * HY), 0, HR)   # rear post webs
-    for a, b in ((WY0 - 1.2, S + 1), (-S - 1, 1.2 - WY0)): m -= box(-WD / 2 - 1.5, WD / 2 + 1.5, a, b, -1, 40)   # wheel clearance
-    for x in (-HX, HX):
-        for y in (HY, -HY): m -= cyl(x, y, ZB - 10, ZB + 1, 2.6)                               # M3 self-tap
-    return m
-
-
-def motor(s):                                     # can back at |y| = Y0, gearbox face at GF
-    m = xz(can_p(CAN_D, CAN_F), Y0, Y0 + CAN_L) + xz(gb_p(), Y0 + CAN_L, GF) + xz(disc(3.0), GF, GF + SH_L)
+def motor(s):                                      # can back at |y| = Y0, gearbox face at GF
+    m = xz(can_p(CAN_D, CAN_F), Y0, Y0 + CAN_L) + xz(gb_p(), Y0 + CAN_L, GF) + xz(disc(XA, 3.0), GF, GF + SH_L)
     return m if s > 0 else m.mirror([0, 1, 0])
 
 
 CH = chassis()
 MOT = motor(1) + motor(-1)
-WHEELS = xz(disc(WD), -S, -WY0) + xz(disc(WD), WY0, S)
-BOARD = box(-28.6, 28.6, -47.6, 47.6, ZB, ZB + 1.6)
+WHEELS = xz(disc(XA, WD), -S, -WY0) + xz(disc(XA, WD), WY0, S)
+BOARD = box(BXC - 28.6, BXC + 28.6, -47.6, 47.6, ZB, ZB + 1.6)
 if __name__ == '__main__':
     b = CH.bounding_box()
     sweep = can_p(CAN_D, CAN_F) + gb_p()          # motor slid in from the side notch, can first
@@ -106,7 +119,7 @@ if __name__ == '__main__':
             n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
             TT.append(T); CC.append(np.clip(np.outer(0.4 + 0.6 * np.abs(n @ L), col), 0, 1))
         ax.add_collection3d(Poly3DCollection(np.concatenate(TT), facecolors=np.concatenate(CC), edgecolors='none'))
-        ax.set_xlim(-55, 55); ax.set_ylim(-55, 55); ax.set_zlim(-40, 70); ax.set_box_aspect((1, 1, 1), zoom=1.35); ax.view_init(*view); ax.axis('off')
+        ax.set_xlim(-35, 75); ax.set_ylim(-55, 55); ax.set_zlim(-35, 75); ax.set_box_aspect((1, 1, 1), zoom=1.35); ax.view_init(*view); ax.axis('off')
         ax.set_title(title, fontsize=10)
-    fig.suptitle(f'Mini sumo, PULSE 850 in line + separator: {b[3] - b[0]:.0f} x {b[4] - b[1]:.0f} mm, board posts 88 x 48 (M3)', fontsize=11)
+    fig.suptitle(f'Small sumo, PULSE 850 in line: {b[3] - b[0]:.0f} x {b[4] - b[1]:.0f} mm, board posts 88 x 48 (M3)', fontsize=11)
     plt.tight_layout(); plt.savefig(os.path.join(HERE, 'preview.png'), dpi=100)
