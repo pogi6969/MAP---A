@@ -2,7 +2,7 @@
 """Small sumo chassis in the style of the grey reference (box, low wedge blade, 2 front sensor windows, top screw holes,
 5 mm rear bar), ONE PIECE with the motor holder, for 2 x PULSE 850 (can 15.5 round / 12 across the flats x 26.7,
 gearbox 13 x 12 x 11, 3 mm D shaft x 10) and Viper 34 x 12 wheels (wheels-all: WHEEL=viper wheel_49x30.py).
-Floor raised to the motor ring bottom (motors sit on the floor, ribs below it), separator wall between the motors.
+Thin floor on the bed, motors sit right on it (axle 9.7 up, ~7 mm under the floor to the ground), separator wall between the motors.
 Motors IN LINE on one axle, back to back, gearboxes out to the edges; wheels sit in notches at the side edges, outer
 face flush with the body. Holder = one long slit ring shaped to the can (flats top/bottom) with gearbox clearance;
 a 1 mm lip in the middle stops each can back, centre slot open on top for the motor wires. 4 x M2 x 8 pinch screws
@@ -17,7 +17,7 @@ set_circular_segments(64)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAN_D, CAN_F, CAN_L, GB_W, GB_H, GB_L, SH_L = 15.5, 12.0, 26.7, 13.0, 12.0, 11.0, 10.0   # PULSE 850
 WD, WW, CLR = 34.0, 12.0, 1.0                     # wheel, ground clearance under the floor
-AZ = WD / 2 - CLR                                 # axle height (16)
+AZ = 1.6 + 2.0 + CAN_F / 2 + 0.1                 # floor + ring wall + half can: motor sits right on the floor (9.7)
 XA = 11.0                                         # axle x (both motors)
 CB, LT = 2.3, 1.2                                 # centre wire slot half width, can-back lip
 Y0 = CB + LT                                      # can back |y|
@@ -30,7 +30,7 @@ XR, RB, XF, FW = -21.0, 5.0, 41.0, 5.0            # rear face, rear bar, front w
 BL, BH = 18.0, 12.0                               # blade length, blade height at the front wall
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
 RW = 2.0                                          # ring wall
-FZ = AZ - CAN_F / 2 - 0.1 - RW                    # floor top = motor ring bottom (motors not raised)
+FZ = FL                                           # floor on the bed
 ZB, BXC, HX, HY = AZ + WD / 2 + 1.5, XA, 24.0, 44.0     # board underside, board centre x, hole half spacings
 
 
@@ -63,7 +63,6 @@ def holder():                                     # one slit ring for both motor
 
 def chassis():
     m = box(XR, XF + FW, -S, S, FZ - FL, FZ)                                                 # raised floor, motors sit on it
-    for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, 0, FZ - FL)    # ribs under the floor (print support)
     for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), 0, H)
     m += box(XR, XR + RB, -S, S, 0, H) + box(XF, XF + FW, -S, S, 0, H)
     m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, 0, BH), box(TIP - 0.01, TIP, -BT, BT, 0, 0.8)]))
