@@ -67,15 +67,17 @@ def holder():                                     # one slit ring for both motor
 
 def chassis():
     m = box(XR, XF + FW, -S, S, FZ - FL, FZ)                                                 # raised floor, motors sit on it
-    for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), 0, H)
-    m += box(XR, XR + RB, -S, S, 0, H) + box(XF, XF + FW, -S, S, 0, H)
-    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, 0, BH), box(TIP - 0.01, TIP, -BT, BT, 0, 0.8)]))
+    SB = AZ - WD / 2 + 1.0                                                                  # skirt bottom: 1 mm above the ground (stable, no rocking)
+    for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), SB, H)
+    for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, SB, FZ - FL)     # ribs under the floor
+    m += box(XR, XR + RB, -S, S, SB, H) + box(XF, XF + FW, -S, S, SB, H)
+    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, SB, BH), box(TIP - 0.01, TIP, -BT, BT, SB, SB + 0.8)]))
     for x0, x1 in ((XR + RB + 2, XA - 11.85), (XA + 11.85, XF - 2)): m -= box(x0, x1, -31, 31, -1, FL + 1)   # floor lightening windows
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
         for y in (HY, -HY): m += cyl(x, y, 0, ZB, 6) + box(x - 1, x + 1, *((y, S - 1) if y > 0 else (1 - S, y)), 0, H)   # + web to the side wall
     for a, b in ((WY0 - 1.2, SW + 1), (-SW - 1, 1.2 - WY0)):                                  # wheel notches at the edges
-        m -= box(XA - WD / 2 - 1.5, XA + WD / 2 + 1.5, a, b, -1, H + 1)
+        m -= box(XA - WD / 2 - 1.5, XA + WD / 2 + 1.5, a, b, -20, H + 1)
     for y in (20, -20): m -= box(XF - 1, XF + FW + 1, y - 6.5, y + 6.5, BH + 1.5, BH + 9.5)  # front sensor windows
     for x in (BXC - HX, BXC + HX):
         for y in (HY, -HY): m -= cyl(x, y, ZB - 10, ZB + 1, 2.6)                            # M3 self-tap
