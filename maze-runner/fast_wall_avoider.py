@@ -14,8 +14,13 @@ from pybricks.robotics import DriveBase
 from pybricks.tools import wait, StopWatch
 
 # ---- ports ----
-left_motor = Motor(Port.B)
-right_motor = Motor(Port.E, Direction.COUNTERCLOCKWISE)
+SWAP_SIDES = True            # True = it turned the wrong way (left/right motors swapped). Drives backward? set False
+if SWAP_SIDES:
+    left_motor = Motor(Port.E, Direction.COUNTERCLOCKWISE)
+    right_motor = Motor(Port.B)
+else:
+    left_motor = Motor(Port.B)
+    right_motor = Motor(Port.E, Direction.COUNTERCLOCKWISE)
 front = UltrasonicSensor(Port.C)
 right = UltrasonicSensor(Port.A)
 left = UltrasonicSensor(Port.D)
