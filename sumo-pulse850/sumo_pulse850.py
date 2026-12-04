@@ -32,8 +32,8 @@ BL, BH = 10.0, 8.0                               # blade length, blade height at
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
 RW = 2.0                                          # ring wall
 FZ = FL                                           # floor on the bed
-BAT_H = 24.0                                      # GNB 850 3S battery thickness (lies on the motor holder ears)
-ZB, BXC, HX, HY = AZ + CAN_F / 2 + 0.1 + RW + 4 + BAT_H + 1.5, XA, 24.0, 36.0     # board underside, board centre x, hole half spacings
+BAT_H = 20.4                                      # GNB battery thickness 0.8 in (lies on the motor holder ears)
+ZB, BXC, HX, HY = AZ + CAN_F / 2 + 0.1 + RW + 4 + BAT_H + 1.0, XA, 24.0, 36.0     # board underside, board centre x, hole half spacings
 
 
 def box(x0, x1, y0, y1, z0, z1): return Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
