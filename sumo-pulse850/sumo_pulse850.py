@@ -68,7 +68,7 @@ def holder():                                     # one slit ring for both motor
 
 def chassis():
     m = box(XR, XF + FW, -S, S, FZ - FL, FZ)                                                 # raised floor, motors sit on it
-    SB = AZ - WD / 2 + 1.0                                                                  # skirt bottom: 1 mm above the ground (stable, no rocking)
+    SB = AZ - WD / 2 + 3.0                                                                  # skirt bottom: 3 mm above the ground so the wheels always grip
     for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), SB, H)
     for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, SB, FZ - FL)     # ribs under the floor
     m += box(XR, XR + RB, -S, S, SB, H) + box(XF, XF + FW, -S, S, SB, H)
