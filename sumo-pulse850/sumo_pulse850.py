@@ -71,8 +71,9 @@ def chassis():
     SB = AZ - WD / 2 + 3.0                                                                  # skirt bottom: 3 mm above the ground so the wheels always grip
     for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), SB, H)
     for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, SB, FZ - FL)     # ribs under the floor
-    m += box(XR, XR + RB, -S, S, SB, H) + box(XF, XF + FW, -S, S, SB, H)
-    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, SB, BH), box(TIP - 0.01, TIP, -BT, BT, SB, SB + 0.8)]))
+    GZ = AZ - WD / 2                                                                         # ground
+    m += box(XR, XR + RB, -S, S, GZ + 0.5, H) + box(XF, XF + FW, -S, S, GZ + 0.5, H)         # rear bar + front wall = skids 0.5 mm off the ground: sits level, no rocking
+    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, GZ + 0.5, BH), box(TIP - 0.01, TIP, -BT, BT, GZ + 0.3, GZ + 1.1)]))   # blade tip 0.3 mm off the ground
     for x0, x1 in ((XR + RB + 2, XA - 11.85), (XA + 11.85, XF - 2)): m -= box(x0, x1, -31, 31, -1, FL + 1)   # floor lightening windows
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
