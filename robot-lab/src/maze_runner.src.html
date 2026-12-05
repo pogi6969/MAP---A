@@ -120,6 +120,11 @@
       </div>
     </div>
     <pre class="code" id="code" tabindex="0" aria-label="Generated program"></pre>
+    <div class="own"><label class="check"><input id="ownOn" type="checkbox"> <b>Test my own code</b> in the simulator (Run simulation runs your program instead of the generated one)</label>
+      <div id="ownBox" hidden><p class="hint" id="ownHint"></p>
+        <textarea id="own" spellcheck="false" rows="18" aria-label="Your code" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);resize:vertical"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn" id="ownLoad">Load generated code</button><span class="hint" id="ownMsg" aria-live="polite"></span></div>
+        <pre class="code" id="ownSerial" style="max-height:160px" hidden></pre></div></div>
     <div class="how"><h2>Run it</h2><ol id="how"></ol></div>
   </section>
   <div class="toast" id="toast" role="status" hidden></div>
@@ -134,8 +139,31 @@ const $ = (id) => document.getElementById(id);
 const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], LET = "NESW", DEAD = 20;
 const SAMPLE = [[0,0,0],[1,0,0],[2,0,0],[3,0,0],[3,1,0],[1,2,1],[1,3,1],[1,4,0],[2,4,0],[3,4,1],
   [2,2,3],[2,3,3],[2,3,0],[3,3,0],[3,3,1],[3,2,2],[4,4,2],[5,1,2]];
+/*@@ARDUINO@@*/
+/*@@PY@@*/
+for (const [k, f] of Object.entries({ index(v) { const i = this.indexOf(v); if (i < 0) throw new Error("substring not found"); return i; }, find(v) { return this.indexOf(v); }, count(v) { return this.split(v).length - 1; } }))
+  if (!String.prototype[k]) Object.defineProperty(String.prototype, k, { value: f, configurable: true, writable: true });
+function prepPy(src) {          // Python shapes the sim's translator does not know -> ones it does
+  const out = []; let skip = -1;
+  for (const ln of src.replace(/\r/g, "").replace(/^([ \t]*)("""|\'\'\')[\s\S]*?\2[ \t]*$/gm, "$1pass").split("\n")) { const ind = ln.search(/\S/); if (skip >= 0) { if (ind < 0 || ind > skip) continue; skip = -1; } if (/^\s*class\s+\w+/.test(ln)) { skip = ind; continue; }
+    const m = ln.match(/^(\s*)((?:return)|[\w.\[\]]+\s*=)\s*([^\[#].*?)\s+if\s+(.+?)\s+else\s+([^#]+?)\s*$/);   // x = A if C else B -> if / else lines
+    if (m && /[()]/.test(m[3] + m[5]) && !/\bif\b|\belse\b/.test(m[3] + m[4] + m[5]) && !m[2].includes("==")) { const pd = m[1] + "    ";
+      out.push(m[1] + "if " + m[4] + ":", pd + m[2] + " " + m[3], m[1] + "else:", pd + m[2] + " " + m[5]); continue; }
+    out.push(ln); }
+  const X = "(?:[^()\\[\\],]|\\[[^\\]]*\\])+?";
+  return out.join("\n").replace(/\bfor\s+\(([^()]*)\)\s+in\b/g, "for $1 in").replace(/\.append\(\(([^()]*)\)\)/g, ".append([$1])")
+    .replace(/\[\(((?:[^()\[\]]|\[[^\]]*\])*)\)\]/g, "[[$1]]")
+    .replace(new RegExp("\\((" + X + "),\\s*(" + X + ")\\)\\s*==\\s*\\((" + X + "),\\s*(" + X + ")\\)", "g"), "(($1) == ($3) and ($2) == ($4))")
+    .replace(/\((\w+),\s*(\w+)\)\s+not\s+in\s+(\w+)/g, "not __in2($1, $2, $3)").replace(/\((\w+),\s*(\w+)\)\s+in\s+(\w+)/g, "__in2($1, $2, $3)")
+    .replace(/\[\[([\w.]+)\]\s*\*\s*(\w+)\s+for\s+_\s+in\s+range\((\w+)\)\]/g, "__grid($3, $2, $1)")
+    .replace(/\[([^\[\]]+?)\s+for\s+_\s+in\s+range\(([^()]+)\)\]/g, "__rep($2, () => $1)").replace(/\.sort\(\)/g, ".sort(__num)").replace(/^(\s*)([\w.\[\]]+)\s*%=\s*(.+?)\s*(#.*)?$/gm, "$1$2 = __mod($2, $3)")
+    .replace(/(-?[\w.\[\]]+)\s*(<=|<|>=|>)\s*(-?[\w.\[\]]+)\s*(<=|<|>=|>)\s*(-?[\w.\[\]]+)/g, "($1 $2 $3 and $3 $4 $5)")
+    .replace(/\(((?:[^(),]|\([^()]*\))+?)\s+if\s+((?:[^(),]|\([^()]*\))+?)\s+else\s+((?:[^(),]|\([^()]*\))+?)\)/g, "((($2)) ? ($1) : ($3))")
+    .replace(/([(,]\s*)((?:[^(),]|\([^()]*\))+?)\s+if\s+((?:[^(),]|\([^()]*\))+?)\s+else\s+((?:[^(),]|\([^()]*\))+?)(?=\s*[),])/g, "$1(($3) ? ($2) : ($4))")
+    .replace(/(^|[^\w\])\s]|\b(?:in|return|and|or|not|if|else))(\s*)\(([^()]*,[^()]*)\)/gm, "$1$2[$3]").replace(/(^|[^\w\])\s]|\b(?:in|return|and|or|not|if|else))(\s*)\(([^()]*,[^()]*)\)/gm, "$1$2[$3]").replace(/(^|[^\w\])\s]|\b(?:in|return|and|or|not|if|else))(\s*)\(([^()]*,[^()]*)\)/gm, "$1$2[$3]");   // tuple literals -> lists
+}
 const KEY = "robot-lab-maze-runner:v1";
-const S = { C: 6, R: 6, V: [], Hz: [], start: { r: 5, c: 0, h: 0 }, goals: new Set(), img: null, box: null, thr: 128, thrAuto: true,
+const S = { own: { pro: "", spike: "" }, C: 6, R: 6, V: [], Hz: [], start: { r: 5, c: 0, h: 0 }, goals: new Set(), img: null, box: null, thr: 128, thrAuto: true,
   mode: "wall", bot: "pro", pose: null, frames: [], maps: [], idx: 0, playing: false, raf: 0, result: null, geo: null, code: "",
   drag: null, manualCal: false };
 let toastTimer = 0;
@@ -411,8 +439,69 @@ function simulate(record) {
       if (forwardCell()) { r += DR[h]; c += DC[h]; } else { addW(r, c, h); flood(false, false); }
     }
   }
+  function runOwn() {     // your own program drives the robot; time moves through wait/delay, sensor reads and moves
+    R.ph = "your code"; const src = S.own[S.bot] || "", ser = [], DONE = { done: true }; let acc = 0, lastMove = 0, btn = 0;
+    const tm = (ms) => { acc += ms; const n = Math.floor(acc); if (n > 0) { acc -= n; step(n); }
+      if (Math.abs(R.tl) + Math.abs(R.tr) > 1 || Math.abs(R.vl) + Math.abs(R.vr) > 5) lastMove = R.t; else if (R.odo > 30 && R.t - lastMove > 2500) throw DONE; };
+    const fail = (e) => { if (e === DONE) return; throw e && e.bad ? e : { bad: true, msg: "Your code: " + (e && e.message ? e.message : e) }; };
+    S.serial = "";
+    try {
+      if (pro) {
+        const pw = {}, M = ["M1A", "M1B", "M2A", "M2B"].map((id) => Math.round(num(id))), echo = {};
+        const mot = () => drv((pw[M[0]] || 0) - (pw[M[1]] || 0), (pw[M[2]] || 0) - (pw[M[3]] || 0));
+        [["EF", "F"], ["EL", "L"], ["ER", "R"], ["EFL22", "FL22"], ["EFR22", "FR22"], ["EFL45", "FL45"], ["EFR45", "FR45"]].forEach(([id, k]) => { if (sens.find((q) => q[0] === k)) echo[Math.round(num(id))] = k; });
+        const api = Object.assign(arduinoBase(ser), {
+          analogWrite(p, v) { pw[p] = Math.max(0, Math.min(255, +v || 0)); mot(); }, digitalWrite(p, v) { if (M.includes(p)) { pw[p] = v ? 255 : 0; mot(); } },
+          digitalRead(p) { tm(0.005); if (p === 20) { if (btn++ > 0) throw DONE; return 0; } return 1; },             // GP20 start button: pressed once
+          pulseIn(p) { const k = echo[p]; if (!k) { tm(25); return 0; } const d = dist(k), cm = d >= 4000 ? 400 : Math.max(2, d / 10); tm(cm >= 400 ? 25 : 0.5 + cm * 0.058); return cm >= 400 ? 0 : Math.round(cm * 58); },
+          analogRead() { tm(0.01); return 0; }, delay(ms) { tm(Math.max(0, +ms || 0)); }, delayMicroseconds(us) { tm(Math.max(0, +us || 0) / 1000); },
+          millis: () => R.t, micros: () => Math.round((R.t + acc) * 1000), __tick() { tm(0.002); } });
+        arduinoRun(src, api, () => tm(0.05), 20000);
+      } else {
+        const sonar = { [$("pFE").value]: "F" }; if (hasL) sonar[$("pLE").value] = "L"; if (hasR) sonar[$("pRE").value] = "R";
+        const KW = {}, clearK = () => { for (const k in KW) delete KW[k]; }, th0 = R.th, db = { ss: VS, sa: 2500, tr: VT, ta: TA, d0: R.odo };
+        let hOff = 0; const head = () => (R.th - th0) * 180 / Math.PI - hOff;
+        const ramp = (tot, vmax, a, mv) => { let d = 0, v = 0; tot = Math.abs(tot); while (d < tot - 1e-6) { v = Math.min(vmax, v + a, Math.max(a, Math.sqrt(2 * a * (tot - d)))); const s2 = Math.min(v, tot - d); mv(s2); d += s2; } };
+        const hub = { imu: { ready: () => true, heading: () => head(), reset_heading(v) { hOff = (R.th - th0) * 180 / Math.PI - (+v || 0); }, angular_velocity: () => 0, tilt: () => [0, 0] },
+          light: { on() {}, off() {} }, speaker: { beep(f, ms) { tm(+ms || 100); }, volume() {} }, display: { icon() {}, text() {}, number() {}, off() {}, char() {} },
+          buttons: { pressed() { throw DONE; } }, system: { storage() { throw new Error("no hub storage in the sim"); }, set_stop_button() {} }, battery: { voltage: () => 8000 } };
+        const names = (t) => Object.fromEntries(t.split(" ").map((k) => [k, k]));
+        const DB = () => { const o = {
+          settings(ss, sa, tr, ta) { const g = (k, v) => (KW[k] != null ? +KW[k] : v != null ? +v : null); const a = g("straight_speed", ss), b = g("straight_acceleration", sa), c2 = g("turn_rate", tr), d = g("turn_acceleration", ta);
+            if (a != null) db.ss = a; if (b != null) db.sa = b; if (c2 != null) db.tr = c2; if (d != null) db.ta = d; clearK(); return [db.ss, db.sa, db.tr, db.ta]; },
+          use_gyro() {}, reset() { db.d0 = R.odo; }, distance: () => R.odo - db.d0, angle: () => head(), drive(v, w) { driveS(+v || 0, +w || 0); }, stop() { R.tl = R.tr = 0; }, brake() { R.tl = R.tr = 0; },
+          straight(mm) { R.vl = R.vr = R.tl = R.tr = 0; const sg = Math.sign(+mm || 0); ramp(+mm || 0, db.ss / 1000, db.sa / 1e6, (s2) => adv(s2 * sg, 0)); lastMove = R.t; },
+          turn(deg) { R.vl = R.vr = R.tl = R.tr = 0; const sg = Math.sign(+deg || 0); ramp(+deg || 0, db.tr / 1000, db.ta / 1e6, (s2) => adv(0, sg * s2 * Math.PI / 180)); for (let i = 0; i < 15; i++) adv(0, 0); lastMove = R.t; },
+          state: () => [R.odo - db.d0, (R.vl + R.vr) / 2, head(), 0], done: () => true, stalled: () => false }; return o; };
+        const pyStr = (v) => v === true ? "True" : v === false ? "False" : v == null ? "None" : Array.isArray(v) ? "[" + v.map(pyStr).join(", ") + "]" : typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 1000) / 1000) : String(v);
+        const um = Object.assign({}, Math, { pi: Math.PI, e: Math.E, fabs: Math.abs, radians: (d) => d * Math.PI / 180, degrees: (r2) => r2 * 180 / Math.PI });
+        const same = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => same(x, b[i])) : a === b);
+        const api = { Port: names("A B C D E F"), Direction: { CLOCKWISE: 1, COUNTERCLOCKWISE: -1 }, Color: names("BLACK WHITE RED GREEN BLUE YELLOW CYAN MAGENTA ORANGE VIOLET GRAY NONE"),
+          Button: names("LEFT RIGHT CENTER BLUETOOTH"), Stop: names("COAST BRAKE HOLD"), Icon: new Proxy({}, { get: (o, k) => k }), Side: names("TOP BOTTOM LEFT RIGHT FRONT BACK"), Axis: names("X Y Z"),
+          PrimeHub: () => hub, InventorHub: () => hub, Motor: (p2, d) => ({ port: p2, dir: d, angle: () => 0, reset_angle() {}, run() {}, stop() {}, dc() {} }), DriveBase: DB, GyroDriveBase: DB,
+          UltrasonicSensor: (p2) => ({ distance() { tm(0.3); const k = sonar[p2]; return k ? dm(k) : 2000; }, lights: { on() {}, off() {} } }),
+          ColorSensor: () => ({ reflection: () => 50, color: () => "NONE", hsv: () => [0, 0, 50] }), ForceSensor: () => ({ pressed: () => false, force: () => 0 }),
+          HuskyLens: () => ({ ok: false, baud: null, color_mode: () => false, blocks: () => null }), NoCamera: () => ({ ok: false }),
+          wait(ms) { tm(Math.max(0, +ms || 0)); }, StopWatch() { let t0 = R.t; return { time: () => R.t - t0, reset() { t0 = R.t; }, pause() {}, resume() {} }; },
+          print(...a) { ser.push(a.map(pyStr).join(" ") + "\n"); clearK(); }, len: (x) => (x && x.length != null ? x.length : x instanceof Set ? x.size : Object.keys(x || {}).length),
+          range(a, b, st) { if (b === undefined) { b = a; a = 0; } st = st || 1; const o = []; for (let i = a; st > 0 ? i < b : i > b; i += st) { o.push(i); if (o.length > 1e6) break; } return o; },
+          enumerate: (x) => [...x].map((v, i) => [i, v]), abs: Math.abs, sum: (x) => [...x].reduce((p2, q) => p2 + q, 0), sorted: (x) => [...x].sort((a, b) => a - b), bytes: (x) => (x ? [...x] : []),
+          min: (...a) => (a.length === 1 ? Math.min(...a[0]) : Math.min(...a)), max: (...a) => (a.length === 1 ? Math.max(...a[0]) : Math.max(...a)),
+          round: (x, n) => (n ? Math.round(x * 10 ** n) / 10 ** n : Math.round(x)), int: (x, b) => (b ? parseInt(x, b) : Math.trunc(+x)), float: (x) => +x, str: pyStr, bool: (x) => __t(x), list: (x) => (x ? [...x] : []),
+          umath: um, math: um, __k: KW, __t, __num: (a, b) => a - b, __mod: (a, b) => ((a % b) + b) % b, __grid: (r2, c2, v) => Array.from({ length: r2 }, () => new Array(c2).fill(v)), __rep: (n, f) => Array.from({ length: n }, f),
+          __in2: (a, b, x) => [...x].some((q) => same(q, [a, b])),
+          __in: (a, b) => (Array.isArray(b) ? b.some((q) => same(q, a)) : typeof b === "string" ? b.includes(a) : b instanceof Set ? b.has(a) : a in Object(b)),
+          __it: (x) => (x instanceof Set || Array.isArray(x) || typeof x === "string" ? x : Object.keys(x)), __tick() { tm(0.002); } };
+        const keys = Object.keys(api), t0 = performance.now();
+        api.__tick = () => { tm(0.002); if (performance.now() - t0 > 20000) throw new Error("Your code took too long to simulate (a loop that never waits?)."); };
+        new Function(...keys, pyToJs(prepPy(src)))(...keys.map((k) => api[k]));
+      }
+    } catch (e) { S.serial = ser.join("").slice(-3000); fail(e); }
+    S.serial = ser.join("").slice(-3000);
+  }
   let result;
   try {
+    if ($("ownOn").checked) runOwn(); else {
     outer();
     if (runMode() === 0) {
       R.ph = "path"; loadApp();
@@ -430,9 +519,10 @@ function simulate(record) {
       R.ph = "return"; explore(true); turnTo(S.start.h);
       R.ph = "speed run"; const ts = R.t; speedRun(); marks.push({ t: R.t, msg: "speed run " + ((R.t - ts) / 1000).toFixed(1) + " s" });
     }
+    }
     drv(0, 0); step(200);
     const at = poseCell(R), ok = isGoal(at.r, at.c);
-    result = ok ? { ok: true, msg: (runMode() ? "Search, return and speed run done: " + marks.map((m) => m.msg).slice(-1)[0] + ", " : "Reached the goal in ") + (R.t / 1000).toFixed(1) + " s total" }
+    result = ok && $("ownOn").checked ? { ok: true, msg: "Your code reached the goal in " + (R.t / 1000).toFixed(1) + " s" } : ok ? { ok: true, msg: (runMode() ? "Search, return and speed run done: " + marks.map((m) => m.msg).slice(-1)[0] + ", " : "Reached the goal in ") + (R.t / 1000).toFixed(1) + " s total" }
       : { bad: true, msg: "Program ended away from the goal (row " + at.r + ", column " + at.c + ")" };
   } catch (e) {
     result = e && e.msg ? e : { bad: true, msg: "Error: " + (e && e.message ? e.message : e) };
@@ -449,6 +539,7 @@ function runSim() {
   stopPlay();
   const out = simulate(true);
   S.frames = out.frames; S.maps = out.maps; S.result = out.result; S.idx = 0;
+  if ($("ownOn").checked) { $("ownMsg").textContent = out.result.ok ? "Your code reached the goal." : out.result.msg; $("ownSerial").hidden = !S.serial; $("ownSerial").textContent = S.serial || ""; }
   $("scrub").max = Math.max(0, S.frames.length - 1); $("scrub").value = 0;
   play();
 }
@@ -702,14 +793,21 @@ function update() {
   $("calHint").textContent = pro ? "Front stop and side readings come from the cell size and sensor places; ms values from the speed. Tune ms on the real robot." : "Distances go into the program in mm. SPIKE turns with the gyro (fast turn, then a gyro check to within 0.7°) and drives by its encoders and gyro, so no timing values are needed.";
   document.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== S.bot; });
   document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bot === S.bot)));
-  draw(); save();
+  ownUI(); draw(); save();
+}
+function ownUI() {
+  $("ownBox").hidden = !$("ownOn").checked;
+  if ($("ownOn").checked && !(S.own[S.bot] || "").trim()) S.own[S.bot] = S.code;
+  if (document.activeElement !== $("own")) $("own").value = S.own[S.bot] || "";
+  $("ownHint").innerHTML = isPro() ? "Paste your MOTION 2350 Pro Arduino sketch. The sim uses the Pins above: motors = <code>analogWrite</code> on M1A/M1B (left) and M2A/M2B (right), ultrasonic = <code>pulseIn</code> on the echo pins, the GP20 button reads LOW once (start). <code>delay</code>, <code>millis</code>, <code>Serial</code>, <code>EEPROM</code> work."
+    : "Paste your SPIKE Prime Pybricks program. The sim uses the Ports above: <code>DriveBase</code> (drive, straight, turn, distance, settings), <code>UltrasonicSensor.distance()</code>, <code>hub.imu.heading()</code>, <code>wait</code>, <code>StopWatch</code>, <code>print</code>. The run ends when the program waits for a button.";
 }
 
 /* ---------- save / restore ---------- */
 function save() {
   try {
     const o = { bot: S.bot, mode: runMode(), snap: $("snap").checked, autofit: $("autofit").checked, hasL: $("hasL").checked, hasR: $("hasR").checked, hasFL22: $("hasFL22").checked, hasFR22: $("hasFR22").checked, hasFL45: $("hasFL45").checked, hasFR45: $("hasFR45").checked, hasCam: $("hasCam").checked, hpow: $("hpow").value,
-      manualCal: S.manualCal, f: {}, maze: { C: S.C, R: S.R, V: S.V, Hz: S.Hz, goals: [...S.goals], start: S.start, pose: S.pose } };
+      manualCal: S.manualCal, own: S.own, ownOn: $("ownOn").checked, f: {}, maze: { C: S.C, R: S.R, V: S.V, Hz: S.Hz, goals: [...S.goals], start: S.start, pose: S.pose } };
     for (const f of F) o.f[f[0]] = $(f[0]).value;
     localStorage.setItem(KEY, JSON.stringify(o));
   } catch (e) { /* not saved */ }
@@ -722,6 +820,7 @@ function restore() {
   const m = document.querySelector('input[name="mode"][value="' + (o.mode ? 1 : 0) + '"]'); if (m) m.checked = true;
   for (const k of ["snap", "autofit", "hasL", "hasR", "hasFL22", "hasFR22", "hasFL45", "hasFR45", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
   if (o.hpow) $("hpow").value = o.hpow;
+  if (o.own && typeof o.own === "object") S.own = Object.assign({ pro: "", spike: "" }, o.own); if (o.ownOn) $("ownOn").checked = true;
   for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
   if (o.f && String(o.f.vt) === "180") $("vt").value = 450;   // old slow defaults -> fast
   if (o.f && String(o.f.vs) === "250") $("vs").value = 450;   // old slow default -> fast gyro turns
@@ -815,6 +914,9 @@ $("copyBtn").addEventListener("click", () => {
 });
 window.addEventListener("resize", draw);
 window.__maze = { S, draw, simulate, runSim, update, setImage, genCode, autoCal, world, pose, poseCell, cellPose };
+$("ownOn").addEventListener("change", () => { resetRun(); update(); });
+$("ownLoad").addEventListener("click", () => { S.own[S.bot] = S.code; $("own").value = S.code; save(); resetRun(); });
+$("own").addEventListener("input", () => { S.own[S.bot] = $("own").value; save(); resetRun(); });
 if (!restore()) sampleMaze();
 update();
 })();

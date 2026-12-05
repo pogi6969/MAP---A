@@ -379,7 +379,7 @@ def camera_check():
         return
     b = cam.blocks()
     for (i, x, y, w, hh) in (b or []):
-        if i == WALL_ID and hh >= WALL_H and x - w // 2 < 160 < x + w // 2:
+        if i == WALL_ID and hh >= WALL_H and abs(x - 160) < w / 2:
             add_wall(r, c, h)                   # wall colour across the picture centre: wall ahead
 
 
@@ -403,7 +403,11 @@ def explore(to_start):
     steps = 0
     while True:
         sense()
-        if (r, c) == (START[0], START[1]) if to_start else (r, c) in goals:
+        if to_start:
+            arrived = r == START[0] and c == START[1]
+        else:
+            arrived = (r, c) in goals
+        if arrived:
             return
         flood(to_start, False)
         d = best_dir() if dist[r][c] < 9999 else -1
@@ -446,9 +450,12 @@ def speed_run():
 
 
 def save_map():
-    data = bytes([77, 82, ROWS, COLS]) + bytes(walls[rr][cc] | (16 if seen[rr][cc] else 0) for rr in range(ROWS) for cc in range(COLS))
+    data = [77, 82, ROWS, COLS]
+    for rr in range(ROWS):
+        for cc in range(COLS):
+            data.append(walls[rr][cc] | (16 if seen[rr][cc] else 0))
     try:
-        hub.system.storage(0, write=data)
+        hub.system.storage(0, write=bytes(data))
     except Exception:
         pass
 

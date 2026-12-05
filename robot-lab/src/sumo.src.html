@@ -59,6 +59,11 @@
     <div class="code-head"><div><h2>Arduino sketch for the Cytron URC10</h2><p id="codeInfo"></p></div>
       <div class="row"><button type="button" class="btn primary" id="copyBtn">Copy code</button><button type="button" class="btn" id="dlBtn">Download .ino</button></div></div>
     <pre class="code" id="code" tabindex="0"></pre>
+    <div class="own"><label class="check"><input id="ownOn" type="checkbox"> <b>Test my own code</b> in the simulator (Fight runs your sketch instead of the generated one)</label>
+      <div id="ownBox" hidden><p class="hint">Paste your URC10 Arduino sketch. The sim uses the pins in Robot settings: motors = PWM + DIR (DIR HIGH = backward), opponent IR = <code>digitalRead</code>, edge sensors = <code>analogRead</code> (white about 120, black about 880), the start button reads LOW (pressed). <code>delay</code>, <code>millis</code>, <code>Serial</code> work.</p>
+        <textarea id="own" spellcheck="false" rows="18" aria-label="Your code" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);resize:vertical"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn" id="ownLoad">Load generated code</button><span class="hint" id="ownMsg" aria-live="polite"></span></div>
+        <pre class="code" id="ownSerial" style="max-height:160px" hidden></pre></div></div>
     <div class="how"><h2>Run it</h2><ol>
       <li>Arduino IDE: board <b>Arduino Uno</b> (the URC10 is an ATmega328P), pick its port and upload.</li>
       <li>First set <code>TEST_MODE = 1</code>: the Serial Monitor (115200) shows every sensor. Put the edge sensors on black and on the white border and set <code>EDGE_WHITE</code> between the two numbers.</li>
@@ -74,6 +79,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const PRED = @@PREDATOR@@;
+/*@@ARDUINO@@*/
 const KEY = "mrd-sumo:v3";
 let toastTimer = 0;
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
@@ -229,8 +235,8 @@ function fightRound(record, seed) {
     R2.w += (wt - R2.w) * Math.min(1, dt / 40) * lift; R2.th += R2.w * dt / 1000; R2.x += R2.vx * dt / 1000; R2.y += R2.vy * dt / 1000;
   }
   let result = null;
-  while (!result) {
-    brain(); bots.slice(1).forEach((b, i) => oppBrain(b, i)); bots.forEach(physics); bots.forEach((b) => { b.lift = false; });
+  const tick = () => {
+    bots.slice(1).forEach((b, i) => oppBrain(b, i)); bots.forEach(physics); bots.forEach((b) => { b.lift = false; });
     const cts = []; bots.forEach((b) => { b.touch = false; }); for (const k in eng) { const [i, j] = k.split('-').map(Number); if (!sat(bots[i], bots[i].g, bots[j], bots[j].g)) delete eng[k]; }
     for (let i = 0; i < bots.length; i++) for (let j = i + 1; j < bots.length; j++) {
       const P1 = bots[i], P2 = bots[j]; if (P1.out || P2.out) continue;
@@ -262,7 +268,26 @@ function fightRound(record, seed) {
     }
     else if (!meOut && lastOne) result = { w: 1, place: 1, msg: "You won: " + (N > 1 ? "last robot in the ring" : "opponent pushed out") + " at " + ((t - START) / 1000).toFixed(1) + " s" };
     else if (!meOut && timeUp) result = { w: 0, place: 0, msg: "Time up (60 s): draw" };
+  };
+  function runOwn() {                       // your own sketch drives your robot; time moves through delay(), reads and writes
+    const STOP = { stop: true }, ser = [], pins = {}, pwm = {}, pn = (v) => (/^A\d+$/i.test(String(v).trim()) ? 14 + +String(v).trim().slice(1) : Math.round(+v));
+    const IRP = {}, EP = {}; IRS.forEach((k) => { if (on("s" + k)) IRP[pn($("p" + k).value)] = k; }); EDGES.forEach((k) => { if (on("e" + k)) EP[pn($("pE" + k).value)] = "E" + k; });
+    const M1P = pn(num("M1P")), M1D = pn(num("M1D")), M2P = pn(num("M2P")), M2D = pn(num("M2D")), BTN = pn(num("BTN")), low = on("irLow");
+    let acc = 0, sc = -1, sv = null;
+    const adv = (ms) => { acc += ms; while (acc >= dt) { acc -= dt; tick(); if (result) throw STOP; } };
+    const look = () => { if (sc !== t) { sc = t; sv = sense(A, alive(A).map((b) => ({ p: b, g: b.g }))); } return sv; };
+    const mot = () => { A.pl = (pins[M1D] ? -1 : 1) * (pwm[M1P] || 0); A.pr = (pins[M2D] ? -1 : 1) * (pwm[M2P] || 0); };
+    const api = Object.assign(arduinoBase(ser), {
+      digitalWrite(p, v) { pins[p] = v ? 1 : 0; mot(); adv(0.004); }, analogWrite(p, v) { pwm[p] = Math.max(0, Math.min(255, +v || 0)); mot(); adv(0.004); },
+      digitalRead(p) { adv(0.005); if (p === BTN) return 0; const k = IRP[p]; if (k === undefined) return 1; const seen = !!(look()[k] && look()[k].seen); return low ? (seen ? 0 : 1) : (seen ? 1 : 0); },
+      analogRead(p) { adv(0.11); const k = EP[p]; if (k === undefined) return 512; const e = look()[k]; return e ? e.val : 880; },
+      delay(ms) { adv(Math.max(0, +ms || 0)); }, delayMicroseconds(us) { adv(Math.max(0, +us || 0) / 1000); },
+      millis: () => Math.floor(t + acc), micros: () => Math.floor((t + acc) * 1000), __tick() { adv(0.002); } });
+    try { arduinoRun($("own").value, api, () => adv(0.05), 20000); }
+    catch (e) { if (e !== STOP) result = { w: 0, place: 0, err: true, msg: "Your code: " + (e && e.message ? e.message : e) }; }
+    S.serial = ser.join("").slice(-3000);
   }
+  if (on("ownOn")) runOwn(); else while (!result) { brain(); tick(); }
   if (record) for (let k = 0; k < 75; k++) frames.push({ t, p: bots.map((b) => [b.x, b.y, b.th, b.out ? 1 : 0]), end: true });
   return { frames, result };
 }
@@ -270,11 +295,13 @@ function fight() {
   stopPlay(); S.rounds = []; S.frames = []; ensureOpps();
   for (let i = 0; i < 3; i++) {
     const r = fightRound(true, 1234 + i * 977); S.rounds.push(r.result); S.frames.push(...r.frames.map((f) => ({ ...f, round: i + 1 })));
+    if (r.result.err) break;
     const w = S.rounds.filter((x) => x.w > 0).length, l = S.rounds.filter((x) => x.w < 0).length; if (w === 2 || l === 2) break;
   }
   const w = S.rounds.filter((x) => x.w > 0).length, l = S.rounds.filter((x) => x.w < 0).length;
   S.final = w > l ? { ok: true, msg: "You win the match " + w + "–" + l } : w < l ? { ok: false, msg: "You lose the match " + w + "–" + l } : { ok: false, msg: "Match drawn " + w + "–" + l };
   $("score").innerHTML = S.rounds.map((r, i) => '<span class="' + (r.w > 0 ? "w" : r.w < 0 ? "l" : "") + '">Round ' + (i + 1) + ": " + r.msg + "</span>").join("");
+  if (on("ownOn")) { const err = S.rounds.find((r) => r.err); $("ownMsg").textContent = err ? err.msg : "Your code ran in the sim."; $("ownSerial").hidden = !S.serial; $("ownSerial").textContent = S.serial || ""; }
   $("scrub").max = S.frames.length - 1; S.idx = 0; play();
 }
 function setStatus(t, k) { const el = $("status"); el.textContent = t; el.className = "status" + (k ? " " + k : ""); }
@@ -420,8 +447,8 @@ function startPositions(force) {        // 1 edge facing out, 2 head-on, 3 edge 
 }
 function ensureOpps() { const N = +$("mode").value; if (S.b.length !== N || S.b.some((p) => !p)) startPositions(true); }
 function classDefaults() { const c = arena(); $("model").value = c.model; $("mass").value = c.mass; $("oppMass").value = c.mass; $("rpm").value = c.rpm; $("wheel").value = c.wheel; $("oppRpm").value = Math.round(c.rpm * 0.9); $("oppWheel").value = c.wheel; }
-function save() { try { const o = { a: S.a, b: S.b, mode: $("mode").value, startPos: $("startPos").value, f: {}, c: {} }; for (const f of F) o.f[f[0]] = $(f[0]).value; for (const id of ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow"]) o.c[id] = on(id); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
-function restore() { try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if (!o) return; for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
+function save() { try { const o = { a: S.a, b: S.b, mode: $("mode").value, startPos: $("startPos").value, f: {}, c: {} }; for (const f of F) o.f[f[0]] = $(f[0]).value; for (const id of ["sF", "sFL", "sFR", "sL", "sR", "sB", "eFL", "eFR", "irLow", "ownOn"]) o.c[id] = on(id); o.own = $("own").value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
+function restore() { try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if (!o) return; if (typeof o.own === "string") $("own").value = o.own; for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
   for (const id in o.c || {}) if ($(id)) $(id).checked = o.c[id]; if (o.mode) $("mode").value = o.mode; if (o.startPos) $("startPos").value = o.startPos; if (o.a) S.a = o.a; if (Array.isArray(o.b)) S.b = o.b; } catch (e) { /* ignore */ } }
 
 /* ---------- events ---------- */
@@ -459,9 +486,12 @@ $("dlBtn").addEventListener("click", () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.code], { type: "text/plain" })); a.download = "sumo_urc10.ino"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast("Downloaded sumo_urc10.ino");
 });
+$("ownOn").addEventListener("change", () => { $("ownBox").hidden = !on("ownOn"); if (on("ownOn") && !$("own").value.trim()) $("own").value = S.code; resetRun(); save(); });
+$("ownLoad").addEventListener("click", () => { $("own").value = S.code; save(); toast("Generated code loaded. Change it and press Fight."); });
+$("own").addEventListener("input", () => { resetRun(); save(); });
 $("copyBtn").addEventListener("click", () => { if (navigator.clipboard) navigator.clipboard.writeText(S.code).then(() => toast("Copied.")).catch(() => toast("Select the code and press Ctrl+C.")); });
 window.addEventListener("resize", draw);
 window.__sumo = { S, fight, fightRound, sense, update, genCode, autoCal, startPositions };
-restore(); autoCal(true); update();
+restore(); autoCal(true); update(); $("ownBox").hidden = !on("ownOn");
 })();
 </script>

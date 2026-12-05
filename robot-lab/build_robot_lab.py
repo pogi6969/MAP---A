@@ -14,6 +14,8 @@ def cut(s, a, b):
 
 subprocess.run([sys.executable, os.path.join(ROOT, 'robot-lab/src/make_line_sim.py')], check=True, stdout=subprocess.DEVNULL)
 husky = rd('pybricks-maze/tools/husky_coder.src.html')
+ARDJS = rd('robot-lab/src/arduino_js.js')
+PYJS = cut(rd('robot-lab/src/line_sim.src.html'), 'function __t(v)', '/* ---------------- example programs')
 spike_tpl = rd('robot-lab/src/maze_runner_spike_template.py')
 cam_cls = cut(spike_tpl, 'class HuskyLens:', 'class NoCamera:').rstrip() + '''
 
@@ -36,6 +38,7 @@ cam_cls = cut(spike_tpl, 'class HuskyLens:', 'class NoCamera:').rstrip() + '''
         return out
 '''
 maze = (rd('robot-lab/src/maze_runner.src.html')
+        .replace('/*@@ARDUINO@@*/', ARDJS).replace('/*@@PY@@*/', PYJS)
         .replace('/*@@CSS@@*/', cut(husky, '<style>', '</style>')[7:])
         .replace('/*@@MODEL@@*/', cut(husky, 'function grid(C, R) {', 'function pathInfo(p) {'))
         .replace('/*@@DETECT@@*/', cut(husky, 'function otsu(g) {', 'function setImage(src) {'))
@@ -68,7 +71,7 @@ APPS = [
     ('maze', 'Maze Simulator', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),
     ('husky', 'Maze Simulator', 'HuskyLens maze coder', 'SPIKE + HuskyLens maze coder', rd('pybricks-maze/husky_maze_coder.html')),
     ('spikemaze', 'Maze Simulator', 'SPIKE maze coder', 'SPIKE Prime maze coder', rd('pybricks-maze/maze_coder.html')),
-    ('sumo', 'Sumo Simulator', '', 'Sumo: Predator, Predator 500, DRACOBOT; 1v1 to 4-robot battles; URC10 code', rd('robot-lab/src/sumo.src.html').replace('/*@@CSS@@*/', cut(husky, '<style>', '</style>')[7:]).replace('/*@@ZIP@@*/', cut(husky, 'function crc32(bytes) {', 'window.__huskyMaze')).replace('@@TPL@@', rd('robot-lab/src/sumo_template.ino')).replace('@@PREDATOR@@', rd('robot-lab/assets/predator_outline.json'))),
+    ('sumo', 'Sumo Simulator', '', 'Sumo: Predator, Predator 500, DRACOBOT; 1v1 to 4-robot battles; URC10 code', rd('robot-lab/src/sumo.src.html').replace('/*@@ARDUINO@@*/', ARDJS).replace('/*@@CSS@@*/', cut(husky, '<style>', '</style>')[7:]).replace('/*@@ZIP@@*/', cut(husky, 'function crc32(bytes) {', 'window.__huskyMaze')).replace('@@TPL@@', rd('robot-lab/src/sumo_template.ino')).replace('@@PREDATOR@@', rd('robot-lab/assets/predator_outline.json'))),
     ('autoline', 'Line Auto Coder', '', 'Upload a line track, get the fastest code', auto('line')),
     ('automaze', 'Maze Auto Coder', '', 'Upload a maze, get the fastest code', auto('maze')),
 ]
