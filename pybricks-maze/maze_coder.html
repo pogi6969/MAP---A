@@ -57,7 +57,7 @@ ol{margin:6px 0 0;padding-left:20px}
       <label>Axle track mm<input id="axle" type="number" value="112"></label>
       <label>Cell size mm<input id="cell" type="number" value="250"></label>
       <label>Speed mm/s<input id="speed" type="number" value="450"></label>
-      <label>Turn speed °/s<input id="tspeed" type="number" value="360"></label>
+      <label>Turn speed °/s<input id="tspeed" type="number" value="450"></label>
       <label>Front stop mm<input id="fstop" type="number" value="80"></label>
       <label>Side centred mm<input id="sidec" type="number" value="80"></label>
       <label>Wall if below mm<input id="wallth" type="number" value="180"></label>
@@ -163,7 +163,9 @@ function header(title){
 `TURN_FACTOR = ${num("tfac")}     # from calibration: real turn / asked turn`,
 `CELL = ${num("cell")}           # cell size mm`,
 `SPEED = ${num("speed")}          # mm/s`,
-`TURN_SPEED = ${num("tspeed")}     # deg/s`,
+`TURN_SPEED = ${num("tspeed")}     # deg/s (fast gyro turns)`,
+`TURN_ACCEL = 3000                # deg/s^2`,
+`TURN_TOL = 0.7                   # deg: a gyro turn ends within this of the exact angle`,
 `ACCEL = 1500                     # mm/s^2, also used for braking: v^2 = v_end^2 + 2*a*d`,
 `FRONT_STOP = ${num("fstop")}      # stop this far from a front wall`,
 `SIDE_CENTER = ${num("sidec")}     # side reading when centred`,
@@ -175,7 +177,20 @@ function header(title){
 `left_motor = Motor(Port.${$("pLM").value}${rev?"":", Direction.COUNTERCLOCKWISE"})`,
 `right_motor = Motor(Port.${$("pRM").value}${rev?", Direction.COUNTERCLOCKWISE":""})`,
 `robot = DriveBase(left_motor, right_motor, WHEEL, AXLE * TURN_FACTOR)   # axle scaled = turn calibration`,
-`robot.settings(straight_speed=SPEED, straight_acceleration=ACCEL, turn_rate=TURN_SPEED, turn_acceleration=2000)`,
+`robot.settings(straight_speed=SPEED, straight_acceleration=ACCEL, turn_rate=TURN_SPEED, turn_acceleration=TURN_ACCEL)`,
+`hub.light.on(Color.ORANGE)                       # keep still: the gyro calibrates`,
+`_t = StopWatch()`,
+`try:`,
+`    while not hub.imu.ready() and _t.time() < 3000:`,
+`        wait(10)`,
+`except AttributeError:`,
+`    wait(1000)`,
+`hub.imu.reset_heading(0)`,
+`try:`,
+`    robot.use_gyro(True)                         # turns and straights by the gyro`,
+`except AttributeError:`,
+`    pass`,
+`gyro_target = 0                                  # exact gyro heading the robot should face`,
 `front = UltrasonicSensor(Port.${$("pF").value})`,
 `left = UltrasonicSensor(Port.${$("pL").value})`,
 `right = UltrasonicSensor(Port.${$("pR").value})`,
@@ -224,10 +239,25 @@ function header(title){
 `    robot.stop()`,
 ``,
 ``,
+`def wrap(a):`,
+`    a %= 360`,
+`    return a - 360 if a > 180 else a`,
+``,
+``,
 `def turn(angle):`,
+`    """fast turn, then the gyro fixes what is left: exact angle, no drift"""`,
+`    global gyro_target`,
 `    robot.stop()`,
 `    hub.display.icon(Icon.ARROW_RIGHT if angle > 0 else Icon.ARROW_LEFT)`,
-`    robot.turn(angle)`,
+`    gyro_target += angle`,
+`    robot.turn(wrap(gyro_target - hub.imu.heading()))`,
+`    for _ in range(3):`,
+`        e = wrap(gyro_target - hub.imu.heading())`,
+`        if abs(e) <= TURN_TOL:`,
+`            break`,
+`        robot.settings(turn_rate=150)`,
+`        robot.turn(e)`,
+`        robot.settings(turn_rate=TURN_SPEED)`,
 `    hub.display.icon(Icon.ARROW_UP)`,
 ``];
 }

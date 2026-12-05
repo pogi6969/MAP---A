@@ -56,7 +56,7 @@ WHEEL = 56                   # wheel diameter
 AXLE = 112                   # wheel to wheel (centre of tyres)
 SIDE_OFS = 40                # robot centre line -> face of a side sensor
 FRONT_OFS = 40               # robot centre (wheel axle) -> face of the front sensor
-USE_GYRO = False             # True only if the hub is mounted flat, screen up
+USE_GYRO = True              # gyro turns (hub flat, screen up). False = encoder turns only
 
 # ---------------- DERIVED (math, do not change) ----------------
 FREE = (CELL - WALL_T) / 2               # free space from cell centre to a wall face
@@ -73,8 +73,10 @@ SMOOTH_SPEED = 600           # mm/s on remembered runs
 ARC_SPEED = 300              # mm/s through the arc turns
 V_MIN = 120                  # mm/s minimum while braking
 ACCEL = 1800                 # mm/s^2 (used for the braking curve too)
-TURN_SPEED = 400             # deg/s
-TURN_ACCEL = 2500            # deg/s^2
+TURN_SPEED = 450             # deg/s (fast gyro turns)
+TURN_ACCEL = 3000            # deg/s^2
+TURN_TOL = 0.7               # deg: a gyro turn ends within this of the exact angle
+FIX_RATE = 150               # deg/s: gyro correction after a fast turn
 KP = 2.0                     # deg/s of turn per mm of lateral error
 KH = 3.0                     # deg/s of turn per degree of heading error
 MAX_STEER = 90               # deg/s
@@ -102,8 +104,20 @@ left_motor = Motor(LEFT_MOTOR)
 right_motor = Motor(RIGHT_MOTOR, Direction.COUNTERCLOCKWISE)
 robot = DriveBase(left_motor, right_motor, WHEEL, AXLE)
 robot.settings(straight_speed=SEARCH_SPEED, straight_acceleration=ACCEL, turn_rate=TURN_SPEED, turn_acceleration=TURN_ACCEL)
+gyro_target = 0              # exact gyro heading the robot should face
 if USE_GYRO:
-    robot.use_gyro(True)
+    hub.light.on(Color.ORANGE)                   # keep still: the gyro calibrates
+    _t = StopWatch()
+    try:
+        while not hub.imu.ready() and _t.time() < 3000:
+            wait(10)
+    except AttributeError:
+        wait(1000)
+    hub.imu.reset_heading(0)
+    try:
+        robot.use_gyro(True)
+    except AttributeError:
+        pass
 front = UltrasonicSensor(FRONT_EYE)
 right = UltrasonicSensor(RIGHT_EYE)
 left = UltrasonicSensor(LEFT_EYE)
@@ -466,11 +480,33 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+def wrap(a):
+    a %= 360
+    return a - 360 if a > 180 else a
+
+
+def gyro_turn(angle):
+    """fast turn (accelerate, full rate, brake), then the gyro fixes what is left: exact angle, no drift"""
+    global gyro_target
+    gyro_target += angle
+    if not USE_GYRO:
+        robot.turn(angle)
+        return
+    robot.turn(wrap(gyro_target - hub.imu.heading()))
+    for _ in range(3):
+        e = wrap(gyro_target - hub.imu.heading())
+        if abs(e) <= TURN_TOL:
+            break
+        robot.settings(turn_rate=FIX_RATE)
+        robot.turn(e)
+        robot.settings(turn_rate=TURN_SPEED)
+
+
 def turn_to(h, d):
     diff = (d - h) % 4
     if diff:
         robot.stop()
-        robot.turn((90, 180, -90)[diff - 1])
+        gyro_turn((90, 180, -90)[diff - 1])
     return d
 
 
@@ -745,6 +781,10 @@ if SIDE_CENTER < 40 or FRONT_CENTER < 40:
 
 
 def main():
+    global gyro_target
+    if USE_GYRO:
+        hub.imu.reset_heading(0)             # robot is on the start: its heading is 0 again
+    gyro_target = 0
     global goal_card
     if Button.LEFT in hub.buttons.pressed():
         forget_map()

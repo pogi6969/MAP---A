@@ -440,6 +440,7 @@ def load_map():
 def main():
     global r, c, h
     r, c, h = START
+    hub.imu.reset_heading(0)                    # robot is on the start: gyro heading 0 = START direction
     outer_walls()
     hub.light.on(Color.CYAN)
     if RUN_MODE == 0:                           # drive the path from the picture
