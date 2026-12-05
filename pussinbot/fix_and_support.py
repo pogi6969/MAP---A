@@ -1,4 +1,4 @@
-"""Fuse the 6 loose shells, flatten the bottom at z=0, add built-in line supports (0.2 mm gap) for the Bambu A1."""
+"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only > 55 deg overhangs) for the Bambu A1."""
 import sys, numpy as np, trimesh
 from manifold3d import Manifold, Mesh
 src, out_fixed, out_sup = sys.argv[1:4]
@@ -15,7 +15,7 @@ print('parts after fix', len(U.decompose()), 'vol', round(U.volume(), 1))
 def tm(x):
     me = x.to_mesh(); return trimesh.Trimesh(np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts), process=False)
 F = tm(U); F.export(out_fixed)
-GAP, W, SY, SX, STEP = 0.2, 0.8, 4.5, 12.0, 0.5                                         # z gap, line width, line pitch y, cross pitch x, sample step
+GAP, W, SY, SX, STEP = 0.25, 0.5, 6.5, 20.0, 0.5                                       # z gap, single-line width, line pitch y, cross pitch x, sample step                                         # z gap, line width, line pitch y, cross pitch x, sample step
 lo, hi = F.bounds
 TR = F.triangles; NZ = F.face_normals[:, 2]
 def hits(px, py):                                                                         # vertical ray: z of hits and normal z
@@ -38,7 +38,7 @@ def columns(pts):                                                               
         floor = 0.0
         for zz, n in zip(z, nz):
             if n < 0:                                                                     # entering the model from below
-                if n < -0.707 and zz - floor > 2 * GAP + 0.4 and zz > 0.3:
+                if n < -0.82 and zz - floor > 2 * GAP + 0.4 and zz > 0.3:
                     res.append((pts[k][0], pts[k][1], floor + (GAP if floor > 0 else 0), zz - GAP))
             else:
                 floor = zz
@@ -52,7 +52,8 @@ for x in np.arange(lo[0] + 2, hi[0], SX):                                       
     boxes += [Manifold.cube([W, STEP + 0.05, z1 - z0]).translate([x - W / 2, y - STEP / 2, z0]) for _, y, z0, z1 in c]
 S = Manifold.batch_boolean(boxes, __import__('manifold3d').OpType.Add) if boxes else Manifold()
 K = U
-for d in ((0.4, 0, 0), (-0.4, 0, 0), (0, 0.4, 0), (0, -0.4, 0), (0, 0, GAP), (0, 0, -GAP)): K = K + U.translate(list(d))
-S = S - K                                                                                 # keep 0.4 mm off the walls, 0.2 mm z gap
+for d in ((0.6, 0, 0), (-0.6, 0, 0), (0, 0.6, 0), (0, -0.6, 0), (0, 0, GAP), (0, 0, -GAP)): K = K + U.translate(list(d))
+S = S - K                                                                                 # 0.6 mm off the walls, 0.25 mm z gap: snaps off
+S = Manifold.batch_boolean([p for p in S.decompose() if p.volume() > 15 or p.bounding_box()[2] < 0.01], __import__('manifold3d').OpType.Add)   # drop tiny bits
 print('support boxes', len(boxes), 'support vol', round(S.volume(), 1), 'clash with part', round((S ^ U).volume(), 3))
 both = trimesh.util.concatenate([F, tm(S)]); both.export(out_sup)
