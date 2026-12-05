@@ -160,7 +160,7 @@ const F = [   // id, label, default, robot ("" = both), group
   ["TR", "Right TRIG", 6, "pro", "p"], ["ER", "Right ECHO", 7, "pro", "p"],
   ["TFL22", "Front-left 22.5° TRIG", 0, "pro", "p"], ["EFL22", "Front-left 22.5° ECHO", 1, "pro", "p"], ["TFR22", "Front-right 22.5° TRIG", 26, "pro", "p"], ["EFR22", "Front-right 22.5° ECHO", 27, "pro", "p"],
   ["TFL45", "Front-left 45° TRIG", 16, "pro", "p"], ["EFL45", "Front-left 45° ECHO", 17, "pro", "p"], ["TFR45", "Front-right 45° TRIG", 18, "pro", "p"], ["EFR45", "Front-right 45° ECHO", 19, "pro", "p"],
-  ["pLM", "Left motor", "B", "spike", "p"], ["pRM", "Right motor", "E", "spike", "p"], ["pFE", "Front sensor", "C", "spike", "p"],
+  ["pLM", "Left motor", "E", "spike", "p"], ["pRM", "Right motor", "B", "spike", "p"], ["pFE", "Front sensor", "C", "spike", "p"],
   ["pLE", "Left sensor", "D", "spike", "p"], ["pRE", "Right sensor", "A", "spike", "p"], ["pHP", "HuskyLens", "F", "spike", "p"],
 ];
 for (const [id, label, def, bot, grp] of F) {
@@ -711,6 +711,7 @@ function restore() {
   for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
   if (o.f && String(o.f.vt) === "180") $("vt").value = 450;   // old slow defaults -> fast
   if (o.f && String(o.f.vs) === "250") $("vs").value = 450;   // old slow default -> fast gyro turns
+  if (o.f && o.f.pLM === "B" && o.f.pRM === "E") { $("pLM").value = "E"; $("pRM").value = "B"; }   // old swapped default drove backward
   S.manualCal = !!o.manualCal;
   grid(o.maze.C, o.maze.R); S.V = o.maze.V; S.Hz = o.maze.Hz; S.goals = new Set(o.maze.goals); S.start = o.maze.start; S.pose = o.maze.pose || null;
   $("cols").value = S.C; $("rows").value = S.R;

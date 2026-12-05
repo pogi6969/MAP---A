@@ -63,7 +63,7 @@ ol{margin:6px 0 0;padding-left:20px}
       <label>Wall if below mm<input id="wallth" type="number" value="180"></label>
       <label>Open if above mm<input id="openth" type="number" value="230"></label>
       <label>Turn factor<input id="tfac" type="number" step="0.01" value="1.00"></label>
-      <label>Motors reversed<select id="rev"><option value="1" selected>yes</option><option value="0">no</option></select></label>
+      <label>Motors reversed<select id="rev"><option value="1">yes</option><option value="0" selected>no</option></select></label>
     </div>
   </section>
 
@@ -139,7 +139,7 @@ ol{margin:6px 0 0;padding-left:20px}
 <script>
 const $ = id => document.getElementById(id);
 const PORTS = ["A","B","C","D","E","F"];
-[["pLM","B"],["pRM","E"],["pF","C"],["pL","D"],["pR","A"]].forEach(([id,v]) => { $(id).innerHTML = PORTS.map(p => `<option${p===v?" selected":""}>${p}</option>`).join(""); });
+[["pLM","E"],["pRM","B"],["pF","C"],["pL","D"],["pR","A"]].forEach(([id,v]) => { $(id).innerHTML = PORTS.map(p => `<option${p===v?" selected":""}>${p}</option>`).join(""); });
 const num = id => parseFloat($(id).value) || 0;
 
 /* ---------- tabs ---------- */

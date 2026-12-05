@@ -34,10 +34,10 @@ canvas{max-width:100%;border:1px solid var(--line);border-radius:6px;background:
 <label>Left colour sensor<select id="pS1"></select></label><label>Right colour sensor<select id="pS2"></select></label>
 <label>Wheel Ø mm<input id="wheel" type="number" value="56"></label><label>Axle track mm<input id="axle" type="number" value="112"></label>
 <label>Black reflection %<input id="blk" type="number" value="10"></label><label>White reflection %<input id="wht" type="number" value="80"></label>
-<label>Fast speed mm/s<input id="vfast" type="number" value="350"></label><label>Curve speed mm/s<input id="vslow" type="number" value="160"></label>
+<label>Fast speed mm/s<input id="vfast" type="number" value="480"></label><label>Curve speed mm/s<input id="vslow" type="number" value="230"></label>
 <label>Kp<input id="kp" type="number" step="0.1" value="2.5"></label><label>Kd<input id="kd" type="number" step="0.1" value="8"></label>
 <label>Sensor → axle mm<input id="sofs" type="number" value="60"></label>
-<label>Motors reversed<select id="rev"><option value="1">yes</option><option value="0">no</option></select></label>
+<label>Motors reversed<select id="rev"><option value="1">yes</option><option value="0" selected>no</option></select></label>
 </div></section>
 <nav class="tabs" role="tablist"><button class="tab" id="t-map" aria-selected="true">1 · Line map → code</button><button class="tab" id="t-cal" aria-selected="false">2 · Calibrate sensors</button><button class="tab" id="t-teach" aria-selected="false">3 · Teach &amp; replay</button></nav>
 
@@ -61,7 +61,7 @@ canvas{max-width:100%;border:1px solid var(--line);border-radius:6px;background:
 </div>
 <script>
 const $=id=>document.getElementById(id),num=id=>parseFloat($(id).value)||0,PORTS="ABCDEF".split("");
-[["pLM","B"],["pRM","E"],["pS1","C"],["pS2","D"]].forEach(([id,v])=>$(id).innerHTML=PORTS.map(p=>`<option${p===v?" selected":""}>${p}</option>`).join(""));
+[["pLM","E"],["pRM","B"],["pS1","C"],["pS2","D"]].forEach(([id,v])=>$(id).innerHTML=PORTS.map(p=>`<option${p===v?" selected":""}>${p}</option>`).join(""));
 ["map","cal","teach"].forEach(k=>$("t-"+k).onclick=()=>["map","cal","teach"].forEach(j=>{$("t-"+j).setAttribute("aria-selected",j===k);$("v-"+j).hidden=j!==k;}));
 
 function header(t){const rev=$("rev").value==="1",two=$("ns").value==="2";return[
@@ -72,12 +72,12 @@ function header(t){const rev=$("rev").value==="1",two=$("ns").value==="2";return
 `TARGET = (BLACK + WHITE) / 2    # edge value`,`ON_LINE = BLACK + (WHITE - BLACK) * 0.3   # below this = sensor sees black`,
 `FAST = ${num("vfast")}            # mm/s straights`,`SLOW = ${num("vslow")}            # mm/s curves`,`KP = ${num("kp")}`,`KD = ${num("kd")}`,`SENSOR_OFS = ${num("sofs")}       # sensors ahead of the wheels, mm`,`TWO_SENSORS = ${two?"True":"False"}`,``,
 `hub = PrimeHub()`,`left_motor = Motor(Port.${$("pLM").value}${rev?"":", Direction.COUNTERCLOCKWISE"})`,`right_motor = Motor(Port.${$("pRM").value}${rev?", Direction.COUNTERCLOCKWISE":""})`,
-`robot = DriveBase(left_motor, right_motor, WHEEL, AXLE)`,`robot.settings(straight_speed=FAST, turn_rate=300)`,
+`robot = DriveBase(left_motor, right_motor, WHEEL, AXLE)`,`robot.settings(straight_speed=FAST, straight_acceleration=1500, turn_rate=500, turn_acceleration=3000)`,
 `s1 = ColorSensor(Port.${$("pS1").value})`,two?`s2 = ColorSensor(Port.${$("pS2").value})`:`s2 = None`,``,``,
 `def error():`,`    """+ = line is to the right of the robot"""`,`    if TWO_SENSORS:`,`        return s1.reflection() - s2.reflection()`,`    return s1.reflection() - TARGET      # 1 sensor follows the right edge of the line`,``,``,
 `def junction():`,`    """both sensors on black = crossing / T-junction"""`,`    return TWO_SENSORS and s1.reflection() < ON_LINE and s2.reflection() < ON_LINE`,``,``,
 `def lost():`,`    if TWO_SENSORS:`,`        return s1.reflection() > WHITE - 10 and s2.reflection() > WHITE - 10`,`    return s1.reflection() > WHITE - 10`,``,``,
-`def find_line(direction):`,`    """spin slowly until a sensor is back on the line (direction: +1 right, -1 left)"""`,`    robot.drive(0, 120 * direction)`,`    t = StopWatch()`,
+`def find_line(direction):`,`    """spin slowly until a sensor is back on the line (direction: +1 right, -1 left)"""`,`    robot.drive(0, 220 * direction)`,`    t = StopWatch()`,
 `    while lost() and t.time() < 3000:`,`        wait(5)`,`    robot.stop()`,``,``,
 `def take(choice):`,`    """S = straight, L / R = turn at a junction"""`,`    robot.straight(SENSOR_OFS)              # wheels onto the junction`,`    if choice == "L":`,`        robot.turn(-70)`,`        find_line(-1)`,`    elif choice == "R":`,`        robot.turn(70)`,`        find_line(1)`,`    else:`,`        robot.straight(25)`,``,``];}
 const follow=(speedExpr)=>[`    e = error()`,`    turn = KP * e + KD * (e - last_e)`,`    last_e = e`,`    if lost():`,`        robot.drive(${speedExpr}, 0)              # gap: keep straight`,`        gap.resume()`,`        if gap.time() > 1500:`,`            find_line(1 if last_e > 0 else -1)`,`            gap.reset()`,`    else:`,`        gap.reset()`,`        gap.pause()`,`        robot.drive(${speedExpr}, turn)`];

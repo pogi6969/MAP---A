@@ -2,7 +2,7 @@
 const BOTS = {
   viper: { n: [4, 8, 16], def: 16, ahead: 124, base: 101, vmax: 1200 },
   pro: { n: [1, 2, 3, 4, 5, 6, 7, 8], def: 5, pitch: 15, ahead: 80, base: 120, vmax: 600, pins: "26,27,28,0,1,2,3,4", mpins: "8,9,10,11" },
-  spike: { n: [1, 2, 3, 4], def: 2, pitch: 26, ahead: 60, base: 112, vmax: 480, pins: "C,D,E,F", mpins: "A,B" },
+  spike: { n: [1, 2, 3, 4], def: 2, pitch: 26, ahead: 60, base: 112, vmax: 480, pins: "C,D,A,F", mpins: "E,B" },
 };
 S.codes = {}; S.bot = "viper";
 function botUI(changed) {
@@ -260,7 +260,7 @@ void loop() {
 }
 `;
   }
-  const ports = c.pins.slice(0, c.n), L = c.mpins[0] || "A", Rp = c.mpins[1] || "B";
+  const ports = c.pins.slice(0, c.n), L = c.mpins[0] || "E", Rp = c.mpins[1] || "B";
   const head = `from pybricks.hubs import PrimeHub
 from pybricks.pupdevices import Motor, ColorSensor
 from pybricks.parameters import Port, Direction
@@ -296,19 +296,22 @@ while True:
 sensor = ColorSensor(Port.${ports[0] || "C"})
 BLACK, WHITE = 10, 95                   # reflection on the line and on the mat (Calibrate tab)
 TARGET = (BLACK + WHITE) / 2            # follow the left edge of the line
-SPEED = 120                             # mm/s
-KP = 2.2                                # deg/s per % of reflection
+FAST, SLOW = 400, 120                     # mm/s on straights / in sharp curves
+KP, KD = 6.0, 24.0                       # deg/s per % of reflection
+last = 0
 
 while True:
     error = sensor.reflection() - TARGET
-    robot.drive(SPEED, KP * error)      # white: turn right onto the line, black: turn left
-    wait(5)
+    speed = max(SLOW, FAST - abs(error) * 8)   # slow down when far off the edge
+    robot.drive(speed, KP * error + KD * (error - last))   # white: turn right onto the line, black: turn left
+    last = error
+    wait(2)
 `;
   return head + `
 sensors = [${ports.map((p) => "ColorSensor(Port." + p + ")").join(", ")}]   # left to right
 BLACK, WHITE = 10, 95                   # reflection on the line and on the mat (Calibrate tab)
-SPEED = 140                             # mm/s
-KP, KD = 1.6, 6.0                       # steering
+FAST, SLOW = 480, ${c.n === 2 ? 200 : 180}                     # mm/s on straights / in sharp curves
+KP, KD = ${c.n === 2 ? "2.0" : "4.0"}, ${c.n === 2 ? "10.0" : "20.0"}                       # steering
 n = len(sensors)
 last = 0
 
@@ -320,11 +323,12 @@ while True:
         if dark > (WHITE - BLACK) / 2:
             seen = True
         error += dark * (2 * i / (n - 1) - 1)    # left sensor -1 ... right sensor +1
-    if not seen:
-        error = 60 if last > 0 else -60          # line lost: keep turning the way it went
-    robot.drive(SPEED, KP * error + KD * (error - last))
+    if not seen and abs(last) > 20:             # lost the line: turn back hard the way it went
+        error = ${c.n === 2 ? 110 : 100} if last > 0 else -${c.n === 2 ? 110 : 100}
+    speed = max(SLOW, FAST - abs(error) * ${c.n === 2 ? 1.5 : 4})   # slow down in curves
+    robot.drive(speed, KP * error + KD * (error - last))
     last = error
-    wait(5)
+    wait(2)
 `;
 }
 

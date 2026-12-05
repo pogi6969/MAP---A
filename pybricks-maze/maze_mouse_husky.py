@@ -32,8 +32,8 @@ from pybricks.tools import wait, StopWatch
 import umath
 
 # ---------------- PORTS ----------------
-LEFT_MOTOR = Port.B
-RIGHT_MOTOR = Port.E
+LEFT_MOTOR = Port.E
+RIGHT_MOTOR = Port.B
 FRONT_EYE = Port.C
 RIGHT_EYE = Port.A
 LEFT_EYE = Port.D
@@ -100,8 +100,8 @@ CAM_MS = 30                  # read the camera every 30 ms while driving
 SIDE_H = H_REF * 6 // 10     # side block this tall = wall beside the robot
 
 hub = PrimeHub()
-left_motor = Motor(LEFT_MOTOR)
-right_motor = Motor(RIGHT_MOTOR, Direction.COUNTERCLOCKWISE)
+left_motor = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
+right_motor = Motor(RIGHT_MOTOR)
 robot = DriveBase(left_motor, right_motor, WHEEL, AXLE)
 robot.settings(straight_speed=SEARCH_SPEED, straight_acceleration=ACCEL, turn_rate=TURN_SPEED, turn_acceleration=TURN_ACCEL)
 gyro_target = 0              # exact gyro heading the robot should face

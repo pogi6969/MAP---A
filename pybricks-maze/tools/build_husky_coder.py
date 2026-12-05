@@ -18,7 +18,7 @@ sub('#  SPIKE Prime MICROMOUSE + HuskyLens camera - Pybricks        (black walls
     '#  SPIKE Prime MICROMOUSE + HuskyLens camera - Pybricks   made with Husky Maze Coder (your maze map is built in)')
 sub('#  Wiring: HuskyLens T -> port F pin 6,', '#  Wiring: HuskyLens T -> port {{HP}} pin 6,')
 sub('print("HuskyLens OK on port F at"', 'print("HuskyLens OK on port {{HP}} at"')
-for old, key in (('LEFT_MOTOR = Port.B', 'LM'), ('RIGHT_MOTOR = Port.E', 'RM'), ('FRONT_EYE = Port.C', 'FE'),
+for old, key in (('LEFT_MOTOR = Port.E', 'LM'), ('RIGHT_MOTOR = Port.B', 'RM'), ('FRONT_EYE = Port.C', 'FE'),
                  ('RIGHT_EYE = Port.A', 'RE'), ('LEFT_EYE = Port.D', 'LE')):
     sub(old + '\n', old.split('Port.')[0] + 'Port.{{' + key + '}}\n')
 sub('HUSKY_PORT = Port.F ', 'HUSKY_PORT = Port.{{HP}} ')

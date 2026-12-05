@@ -340,8 +340,8 @@ CAM_MS = 30                  # read the camera every 30 ms while driving
 SIDE_H = H_REF * 6 // 10     # side block this tall = wall beside the robot
 
 hub = PrimeHub()
-left_motor = Motor(LEFT_MOTOR)
-right_motor = Motor(RIGHT_MOTOR, Direction.COUNTERCLOCKWISE)
+left_motor = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
+right_motor = Motor(RIGHT_MOTOR)
 robot = DriveBase(left_motor, right_motor, WHEEL, AXLE)
 robot.settings(straight_speed=SEARCH_SPEED, straight_acceleration=ACCEL, turn_rate=TURN_SPEED, turn_acceleration=TURN_ACCEL)
 gyro_target = 0              # exact gyro heading the robot should face
@@ -1112,7 +1112,7 @@ const TPL = $("tpl").textContent;
 const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], LET = "NESW";
 const PORTS = ["A", "B", "C", "D", "E", "F"];
 const DEF = { cell: 250, wallT: 12, wheel: 56, axle: 112, sofs: 40, fofs: 40, vs: 350, vr: 700, vm: 600,
-  pLM: "B", pRM: "E", pHP: "F", pFE: "C", pRE: "A", pLE: "D", hpow: "2", cards: true, href: 180, obsty: 185, style: "cells" };
+  pLM: "E", pRM: "B", pHP: "F", pFE: "C", pRE: "A", pLE: "D", hpow: "2", cards: true, href: 180, obsty: 185, style: "cells" };
 const LIM = { cell: [120, 600], wallT: [1, 60], wheel: [20, 120], axle: [40, 300], sofs: [0, 200], fofs: [0, 200],
   vs: [50, 1500], vr: [50, 1500], vm: [50, 1500], href: [20, 240], obsty: [60, 240] };
 // sample maze: [x from the left, y from the bottom, side 0 N 1 E 2 S 3 W]
@@ -1478,6 +1478,7 @@ function loadSettings() {
     else if ($(k).tagName === "SELECT") { if ([...$(k).options].some((op) => op.value === String(o[k]))) $(k).value = String(o[k]); }
     else $(k).value = String(o[k]).replace(/[^0-9]/g, "") || DEF[k];
   }
+  if (o.pLM === "B" && o.pRM === "E") { $("pLM").value = "E"; $("pRM").value = "B"; }   // old swapped default drove backward
 }
 
 /* ---------- output ---------- */
