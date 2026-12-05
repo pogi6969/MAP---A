@@ -1,7 +1,7 @@
 #!/bin/bash
-# Rough Bambu A1 time estimate in PrusaSlicer (A1 PLA speeds/accels, 0.28 mm layers, 2 walls, 5% lightning infill, 2 top/bottom layers). Usage: ./a1_estimate.sh model.stl
+# Rough Bambu A1 time estimate in PrusaSlicer (A1 PLA speeds/accels, 0.28 mm layers, 1 wall, 0% infill, 2 top/bottom layers). Usage: ./a1_estimate.sh model.stl
 prusa-slicer --export-gcode --load "$(dirname "$0")/../sumo-pulse850/cr6se_petg_fast.ini" --bed-shape 0x0,256x0,256x256,0x256 --max-print-height 256 \
-  --layer-height 0.28 --first-layer-height 0.2 --perimeters 2 --fill-density 5% --fill-pattern lightning --top-solid-layers 2 --bottom-solid-layers 2 \
+  --layer-height 0.28 --first-layer-height 0.2 --perimeters 1 --fill-density 0% --fill-pattern lightning --top-solid-layers 2 --bottom-solid-layers 2 \
   --max-volumetric-speed 21 --perimeter-speed 300 --external-perimeter-speed 200 --infill-speed 270 --solid-infill-speed 250 --top-solid-infill-speed 250 \
   --gap-fill-speed 250 --small-perimeter-speed 150 --bridge-speed 80 --travel-speed 700 --first-layer-speed 50 \
   --default-acceleration 10000 --perimeter-acceleration 10000 --external-perimeter-acceleration 5000 --infill-acceleration 10000 --solid-infill-acceleration 7000 \

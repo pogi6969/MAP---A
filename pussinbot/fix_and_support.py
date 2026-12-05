@@ -1,4 +1,4 @@
-"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only flat undersides > 70 deg, 24 mm pitch, 4 mm feet on the bed) for the Bambu A1."""
+"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only flat undersides > 70 deg, 30 mm pitch, 2.5 mm first-layer feet on the bed) for the Bambu A1."""
 import sys, numpy as np, trimesh
 from manifold3d import Manifold, Mesh
 src, out_fixed, out_sup = sys.argv[1:4]
@@ -15,8 +15,8 @@ print('parts after fix', len(U.decompose()), 'vol', round(U.volume(), 1))
 def tm(x):
     me = x.to_mesh(); return trimesh.Trimesh(np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts), process=False)
 F = tm(U); F.export(out_fixed)
-GAP, W, SY, SX, STEP = 0.25, 0.5, 24.0, 45.0, 0.5                                      # z gap, single-line width, line pitch y, cross pitch x, sample step
-FOOT_W, FOOT_H = 4.0, 0.5                                                                # wide foot on the bed so every support line sticks
+GAP, W, SY, SX, STEP = 0.25, 0.5, 30.0, 45.0, 0.5                                      # z gap, single-line width, line pitch y, cross pitch x, sample step
+FOOT_W, FOOT_H = 2.5, 0.2                                                                # wide foot on the bed so every support line sticks
 lo, hi = F.bounds
 TR = F.triangles; NZ = F.face_normals[:, 2]
 def hits(px, py):                                                                         # vertical ray: z of hits and normal z
