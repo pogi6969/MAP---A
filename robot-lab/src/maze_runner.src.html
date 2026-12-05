@@ -281,7 +281,8 @@ function simulate(record) {
   }
   function step(ms) {
     for (let i = 0; i < ms; i++) {
-      R.vl += (R.tl - R.vl) * lag; R.vr += (R.tr - R.vr) * lag;
+      if (pro) { R.vl += (R.tl - R.vl) * lag; R.vr += (R.tr - R.vr) * lag; }
+      else { R.vl += Math.max(-2.5, Math.min(2.5, R.tl - R.vl)); R.vr += Math.max(-2.5, Math.min(2.5, R.tr - R.vr)); }   // SPIKE: 2500 mm/s^2 like the real DriveBase
       adv((R.vl + R.vr) / 2000, (R.vl - R.vr) / base / 1000);
     }
   }
@@ -294,8 +295,8 @@ function simulate(record) {
   const driveS = (v, w) => { const k = w * Math.PI / 180 * base / 2; R.tl = (v + k) * gl; R.tr = (v - k) * gr; };
   function straight(mm) {
     R.vl = R.vr = R.tl = R.tr = 0;
-    const n = Math.abs(mm), sg = Math.sign(mm), st = VS / 1000; let d = 0;
-    while (d < n) { const s = Math.min(st, n - d); adv(s * sg, 0); d += s; }
+    const n = Math.abs(mm), sg = Math.sign(mm), a = 2500 / 1e6, vmax = VS / 1000; let d = 0, v = 0;   // trapezoid: accelerate, cruise, brake
+    while (d < n - 1e-6) { v = Math.min(vmax, v + a, Math.max(a, Math.sqrt(2 * a * (n - d)))); const s = Math.min(v, n - d); adv(s * sg, 0); d += s; }
   }
   function turnS(deg) {   // gyro turn: accelerate at TA, full rate VT, brake to the exact angle, gyro check (within 0.7 deg)
     R.vl = R.vr = R.tl = R.tr = 0;
@@ -326,20 +327,30 @@ function simulate(record) {
         while (R.t - t1 < 900) { f = rd("F"); if (Math.abs(f - FST) < 0.8) break; const v = f > FST ? 80 : -80; drv(v, v); }
         drv(0, 0); step(40);
       }
-    } else {
-      const o0 = R.odo;
-      let blocked = false;
-      while (R.odo - o0 < cs - 30) {
-        if (dm("F") < FST) { blocked = true; break; }
-        const l = hasL ? dm("L") : 2000, rr = hasR ? dm("R") : 2000; let e = 0;
-        if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
-        driveS(VS, Math.max(-60, Math.min(60, KPS * e - 2 * herr()))); step(10);
-      }
-      R.tl = R.tr = 0; step(30);
-      if (!blocked) straight(Math.min(cs - (R.odo - o0), dm("F") - FST));
-      const f = read("F"); if (f < WALL) straight(f - FST);
-    }
+    } else return cellsS(1) === 1;
     return true;
+  }
+  function cellsS(n) {   // SPIKE: n cells in one go, centred, gyro heading hold, push off a too-close side wall, braking curve
+    if (read("F") < FST + 2 * U) return 0;
+    const o0 = R.odo, target = n * cs, near = SIDE - 25;
+    for (;;) {
+      const f = dm("F"); let toGo = target - (R.odo - o0);
+      if (f < 2000) toGo = Math.min(toGo, f - FST);
+      if (toGo <= 3) break;
+      const l = hasL ? dm("L") : 2000, rr = hasR ? dm("R") : 2000; let e = 0;
+      if (l < WALL && rr < WALL) e = (rr - l) / 2; else if (l < WALL) e = SIDE - l; else if (rr < WALL) e = rr - SIDE;
+      const push = (l < near ? 3 * (near - l) : 0) - (rr < near ? 3 * (near - rr) : 0);
+      let v = Math.max(120, Math.min(VS, Math.sqrt(2 * 2500 * toGo) * 0.8)); if (push) v = Math.min(v, VS * 0.6);
+      driveS(v, Math.max(-90, Math.min(90, KPS * e - 2.5 * herr() + push))); step(5);
+    }
+    R.tl = R.tr = 0; step(30);
+    const f = read("F"); if (f < WALL) straight(f - FST);
+    return Math.min(n, Math.floor((R.odo - o0 + cs / 2) / cs));
+  }
+  function runLen(d) {   // cells the shortest path goes straight on (speed run drives them in one go)
+    let rr = r, cc = c, n = 0;
+    while (!(W[rr][cc] & (1 << d)) && !isGoal(rr, cc)) { const nr = rr + DR[d], nc = cc + DC[d]; if (!inside(nr, nc) || D[nr][nc] !== D[rr][cc] - 1) break; rr = nr; cc = nc; n++; }
+    return Math.max(1, n);
   }
   const th0 = R.th, h0 = h, herr = () => { let e = ((R.th - th0) * 180 / Math.PI - (h - h0) * 90) % 360; if (e > 180) e -= 360; if (e < -180) e += 360; return e; };
   function turnTo(d) { const diff = (d - h + 4) % 4; if (!pro) { turnG(d); return; } if (diff === 1) turnR(1); else if (diff === 2) turnR(2); else if (diff === 3) turnL(); h = d; }
@@ -396,6 +407,7 @@ function simulate(record) {
     for (let i = 0; i < S.R * S.C * 2 && !isGoal(r, c); i++) {
       const d = best(); if (d < 0) break;
       turnTo(d);
+      if (!pro) { const n = runLen(d), k = cellsS(n); r += DR[h] * k; c += DC[h] * k; if (k < n) { addW(r, c, h); flood(false, false); } continue; }
       if (forwardCell()) { r += DR[h]; c += DC[h]; } else { addW(r, c, h); flood(false, false); }
     }
   }
@@ -406,10 +418,12 @@ function simulate(record) {
       R.ph = "path"; loadApp();
       const p = solve(), path = p ? pathLetters(p) : "";
       if (!path) { R.ph = "search"; explore(false); }
-      for (const ch of path) {
+      for (let i = 0; i < path.length;) {
+        const ch = path[i]; let n = 1; if (!pro) while (i + n < path.length && path[i + n] === ch) n++;   // SPIKE: straight cells joined
         turnTo(LET.indexOf(ch));
-        if (!forwardCell()) { marks.push({ t: R.t, msg: "unexpected wall: searching" }); R.ph = "search"; explore(false); break; }
-        r += DR[h]; c += DC[h];
+        const k = pro ? (forwardCell() ? 1 : 0) : cellsS(n); r += DR[h] * k; c += DC[h] * k;
+        if (k < n) { marks.push({ t: R.t, msg: "unexpected wall: searching" }); R.ph = "search"; explore(false); break; }
+        i += n;
       }
     } else {
       R.ph = "search"; explore(false); marks.push({ t: R.t, msg: "goal found" });

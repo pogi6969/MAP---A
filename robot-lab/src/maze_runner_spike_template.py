@@ -50,6 +50,11 @@ WALL_MM = {{WALLMM}}            # reading below this = wall next to this cell
 FRONT_STOP_MM = {{FSTOPMM}}     # front reading when the robot is in the cell centre
 SIDE_MM = {{SIDEMM}}            # side reading when centred between walls
 KP = {{KP}}                     # deg/s of steering per mm off centre
+KH = 2.5                        # deg/s of steering per degree off the gyro heading (drives dead straight)
+TOO_CLOSE = 25                  # mm closer than centred = about to scrape a side wall
+AVOID = 3.0                     # deg/s extra steering per mm inside TOO_CLOSE (pushes off the wall)
+MAX_STEER = 90                  # deg/s
+V_MIN = 120                     # mm/s at the end of the braking curve
 GOAL_ID, BLOCK_ID = 1, 2        # HuskyLens Color Recognition: learn ID 1 = goal card, ID 2 = obstacle
 GOAL_W, BLOCK_H = 70, 60        # camera picture size (px) that counts as "in this cell"
 
@@ -220,18 +225,26 @@ def look(right_side):
     return d
 
 
-def forward_cell():
-    """one cell: centre between the walls, stop at a wall ahead. False = blocked, did not move"""
+def forward_cells(n):
+    """n cells in one go, no stop in between: centred between the side walls, gyro holds the heading,
+    pushes off a side wall that is too close, brakes v = sqrt(2*a*d) onto the last cell centre or onto
+    a wall ahead. Returns the cells driven (0 = blocked, did not move)."""
     if read(front) < FRONT_STOP_MM + 20:
-        return False
+        return 0
+    target = n * CELL
     robot.reset()
-    blocked = False
-    while robot.distance() < CELL - 30:
-        if front.distance() < FRONT_STOP_MM:
-            blocked = True
+    near = SIDE_MM - TOO_CLOSE
+    while True:
+        s = robot.distance()
+        f = front.distance()
+        to_go = target - s
+        if 0 < f < 2000:                        # wall ahead: stop on it exactly
+            to_go = min(to_go, f - FRONT_STOP_MM)
+        if to_go <= 3:
             break
         lv = lsonar.distance() if lsonar else 2000
         rv = rsonar.distance() if rsonar else 2000
+        lv, rv = lv if lv > 0 else 2000, rv if rv > 0 else 2000
         e = 0
         if lv < WALL_MM and rv < WALL_MM:
             e = (rv - lv) / 2
@@ -239,15 +252,34 @@ def forward_cell():
             e = SIDE_MM - lv
         elif rv < WALL_MM:
             e = rv - SIDE_MM
-        robot.drive(SPEED, max(-60, min(60, KP * e - 2 * heading_error())))
-        wait(10)
+        push = (AVOID * (near - lv) if lv < near else 0) - (AVOID * (near - rv) if rv < near else 0)
+        steer = KP * e - KH * heading_error() + push
+        v = max(V_MIN, min(SPEED, (2 * STRAIGHT_ACCEL * to_go) ** 0.5 * 0.8))
+        if push:
+            v = min(v, SPEED * 0.6)             # slow down while pushing off a wall
+        robot.drive(v, max(-MAX_STEER, min(MAX_STEER, steer)))
+        wait(5)
     robot.stop()
-    if not blocked:                             # last 30 mm with the encoders: exact cell length
-        robot.straight(min(CELL - robot.distance(), front.distance() - FRONT_STOP_MM))
     f = read(front)
-    if f < WALL_MM:                             # wall ahead: move to the right distance from it
+    if f < WALL_MM:                             # wall ahead: exact distance from it
         robot.straight(f - FRONT_STOP_MM)
-    return True
+    return min(n, int((robot.distance() + CELL / 2) // CELL))
+
+
+def forward_cell():
+    """one cell. False = blocked, did not move"""
+    return forward_cells(1) == 1
+
+
+def run_length(d):
+    """cells the shortest path goes straight on in direction d (the speed run drives them in one go)"""
+    rr, cc, n = r, c, 0
+    while not walls[rr][cc] & (1 << d) and (rr, cc) not in goals:
+        nr, nc = rr + DR[d], cc + DC[d]
+        if not inside(nr, nc) or dist[nr][nc] != dist[rr][cc] - 1:
+            break
+        rr, cc, n = nr, nc, n + 1
+    return max(1, n)
 
 
 def wrap(a):
@@ -409,9 +441,10 @@ def speed_run():
         if d < 0:
             return
         turn_to(d)
-        if forward_cell():
-            r, c = r + DR[h], c + DC[h]
-        else:
+        n = run_length(d)
+        k = forward_cells(n)                    # straight cells joined: no stop in between
+        r, c = r + DR[h] * k, c + DC[h] * k
+        if k < n:                               # unexpected wall
             add_wall(r, c, h)
             flood(False, False)
 
@@ -446,13 +479,19 @@ def main():
     hub.light.on(Color.CYAN)
     if RUN_MODE == 0:                           # drive the path from the picture
         load_app_map()
-        for ch in APP_PATH:
+        i = 0
+        while i < len(APP_PATH):
+            ch, n = APP_PATH[i], 1
+            while i + n < len(APP_PATH) and APP_PATH[i + n] == ch:
+                n += 1                          # same direction: one run, no stop in between
             turn_to("NESW".index(ch))
-            if not forward_cell():              # unexpected wall: search from here
+            k = forward_cells(n)
+            r, c = r + DR[h] * k, c + DC[h] * k
+            if k < n:                           # unexpected wall: search from here
                 hub.speaker.beep(300, 300)
                 explore(False)
                 break
-            r, c = r + DR[h], c + DC[h]
+            i += n
     else:                                       # search, return, speed run
         if not load_map():
             explore(False)

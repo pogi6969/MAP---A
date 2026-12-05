@@ -320,6 +320,8 @@ FIX_RATE = 150               # deg/s: gyro correction after a fast turn
 KP = 2.0                     # deg/s of turn per mm of lateral error
 KH = 3.0                     # deg/s of turn per degree of heading error
 MAX_STEER = 90               # deg/s
+TOO_CLOSE = 25               # mm closer than centred = about to scrape a side wall
+AVOID = 3.0                  # deg/s of extra steering per mm inside TOO_CLOSE (pushes off the wall)
 
 # ---------------- CAMERA (picture 320 x 240) ----------------
 WALL_ID, OBST_ID, LEFT_ID, RIGHT_ID, GOAL_ID = 1, 2, 3, 4, 5
@@ -777,6 +779,12 @@ def cam_steer(cv, ef):
     return 0.6 * ef + 0.4 * cv["err"]
 
 
+def side_push(l, r):
+    """extra steering away from a side wall that is too close (+ = steer right)"""
+    near = SIDE_CENTER - TOO_CLOSE
+    return (AVOID * (near - l) if l < near else 0) - (AVOID * (near - r) if r < near else 0)
+
+
 def drive_cells(n, vmax):
     """Drive n cells: PD wall centring (ultrasonic + camera), braking curve, front-wall correction,
     obstacle / stall stop. Returns the cells driven (n = all; fewer = blocked, robot back on a cell centre)."""
@@ -814,14 +822,19 @@ def drive_cells(n, vmax):
         c = cam_steer(cv, ef)
         if c is not None:
             ef = c
+        if USE_GYRO:                                   # gyro heading: exact, no wall needed
+            th = wrap(gyro_target - hub.imu.heading())
         if which:                                      # ultrasonic centring + camera help
             steer = KP * e + KH * th + (KC * c if c is not None else 0)
         elif c is not None:                            # no side wall in sonar range: camera alone
-            steer = KP_CAM * c
+            steer = KP_CAM * c + (KH * th if USE_GYRO else 0)
         else:
-            steer = 0
+            steer = KH * th if USE_GYRO else 0         # open on both sides: hold the gyro heading
+        steer += side_push(l, r)                       # never scrape a side wall
         # trapezoid speed: accelerate (DriveBase limits), cruise vmax, brake with v = sqrt(2*a*d)
         v = clamp(umath.sqrt(2 * ACCEL * max(to_go, 0)) * 0.8, V_MIN, vmax)
+        if side_push(l, r):
+            v = min(v, vmax * 0.6)                     # slow down while pushing off a wall
         robot.drive(v, clamp(steer, -MAX_STEER, MAX_STEER))
         # stall: commanded to move but wheels not turning
         if abs(robot.state()[1]) > 40:
@@ -971,6 +984,7 @@ def drive_mm(dist_mm, vmax, stop_end):
             steer = KP_CAM * c
         else:
             steer = 0
+        steer += side_push(l, r)                       # never scrape a side wall
         end_v = V_MIN if stop_end else ARC_SPEED
         v = clamp(umath.sqrt(end_v * end_v + 2 * ACCEL * max(to_go, 0)) * 0.9, end_v, vmax)   # v^2 = v_end^2 + 2*a*d
         robot.drive(v, clamp(steer, -MAX_STEER, MAX_STEER))
