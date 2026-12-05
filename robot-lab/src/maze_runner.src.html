@@ -151,7 +151,7 @@ const F = [   // id, label, default, robot ("" = both), group
   ["rl", "Robot length", 150, "", "m"], ["axf", "Axle to robot front", 95, "", "m"], ["base", "Wheel to wheel", 110, "", "m"],
   ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"], ["dofs", "Diagonal sensor out from centre", 35, "pro", "m"],
   ["vmax", "Top speed at PWM 255 (mm/s)", 600, "pro", "s"], ["spd", "Drive PWM", 150, "pro", "s"], ["tspd", "Turn PWM", 130, "pro", "s"],
-  ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Turn rate (°/s)", 180, "spike", "s"],
+  ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Gyro turn rate (°/s)", 450, "spike", "s"], ["ta", "Turn acceleration (°/s²)", 3000, "spike", "s"],
   ["msc", "ms per cell", 700, "pro", "c"], ["ms90", "ms per 90° turn", 300, "pro", "c"], ["wall", "Wall if closer than (cm)", 18, "", "c"],
   ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["diag22", "22.5° sensor when centred (cm)", 27, "pro", "c"], ["diag45", "45° sensor when centred (cm)", 12, "pro", "c"], ["kp", "Steering KP", 6, "pro", "c"],
   ["kps", "Steering KP", 1.5, "spike", "c"], ["kd", "Steering KD", 3, "pro", "c"], ["trim", "Trim (+ if it drifts left)", 0, "pro", "c"],
@@ -261,7 +261,7 @@ function simulate(record) {
   const hasL = $("hasL").checked, hasR = $("hasR").checked, cs = num("cell"), D22 = num("diag22") * 1.5, D45 = num("diag45") * 1.5, has = (k) => pro && $("has" + k).checked;
   const WALL = num("wall") * U, FST = num("fstop") * U, SIDE = num("side") * U, HYS = 4 * U, MAXR = pro ? 400 : 2000;
   const SPEED = num("spd"), TS = num("tspd"), MSC = num("msc"), MS90 = num("ms90"), KP = num("kp"), KD = num("kd"), TRIM = num("trim");
-  const VS = num("vs"), VT = num("vt"), KPS = num("kps");
+  const VS = num("vs"), VT = num("vt"), TA = num("ta"), KPS = num("kps");
   const p0 = pose(), R = { x: p0.x, y: p0.y, th: p0.th, vl: 0, vr: 0, tl: 0, tr: 0, t: 0, odo: 0, ph: "" };
   let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const gl = 1 + (rnd() - 0.5) * 0.01, gr = 1 + (rnd() - 0.5) * 0.01, lag = 1 - Math.exp(-1 / (pro ? 40 : 15));
@@ -297,14 +297,17 @@ function simulate(record) {
     const n = Math.abs(mm), sg = Math.sign(mm), st = VS / 1000; let d = 0;
     while (d < n) { const s = Math.min(st, n - d); adv(s * sg, 0); d += s; }
   }
-  function turnS(deg) {
+  function turnS(deg) {   // gyro turn: accelerate at TA, full rate VT, brake to the exact angle, gyro check (within 0.7 deg)
     R.vl = R.vr = R.tl = R.tr = 0;
-    const tot = deg * (1 + (rnd() - 0.5) * 0.004) * Math.PI / 180, n = Math.max(1, Math.ceil(Math.abs(deg) / (VT / 1000)));
-    for (let i = 0; i < n; i++) adv(0, tot / n);
+    const sg = Math.sign(deg), tot = Math.max(0, Math.abs(deg) + (rnd() - 0.5) * 0.8), a = TA / 1e6, vmax = VT / 1000;
+    let ang = 0, v = 0;
+    while (ang < tot - 1e-6) { v = Math.min(vmax, v + a, Math.max(a, Math.sqrt(2 * a * (tot - ang)))); const s = Math.min(v, tot - ang); adv(0, sg * s * Math.PI / 180); ang += s; }
+    for (let i = 0; i < 15; i++) adv(0, 0);   // settle + gyro check
   }
   const read = (k) => { const a = pro ? rd(k) : dm(k), b = pro ? rd(k) : dm(k), d = pro ? rd(k) : dm(k); return Math.max(Math.min(a, b), Math.min(Math.max(a, b), d)); };
   function turnR(q) { if (pro) { drv(TS, -TS); step(MS90 * q); drv(0, 0); step(80); } else turnS(90 * q); }
   function turnL() { if (pro) { drv(-TS, TS); step(MS90); drv(0, 0); step(80); } else turnS(-90); }
+  function turnG(target) { h = target; const e = herr(); if (Math.abs(e) > 0.7) turnS(-e); }   // SPIKE: gyro turn to maze direction
   function forwardCell() {
     if (read("F") < FST + 2 * U) return false;
     if (pro) {
@@ -339,7 +342,7 @@ function simulate(record) {
     return true;
   }
   const th0 = R.th, h0 = h, herr = () => { let e = ((R.th - th0) * 180 / Math.PI - (h - h0) * 90) % 360; if (e > 180) e -= 360; if (e < -180) e += 360; return e; };
-  function turnTo(d) { const diff = (d - h + 4) % 4; if (!pro) { h = d; const e = herr(); if (Math.abs(e) > 1) turnS(-e); return; } if (diff === 1) turnR(1); else if (diff === 2) turnR(2); else if (diff === 3) turnL(); h = d; }
+  function turnTo(d) { const diff = (d - h + 4) % 4; if (!pro) { turnG(d); return; } if (diff === 1) turnR(1); else if (diff === 2) turnR(2); else if (diff === 3) turnL(); h = d; }
   const inside = (rr, cc) => rr >= 0 && cc >= 0 && rr < S.R && cc < S.C;
   function addW(rr, cc, d) { if (!(W[rr][cc] & (1 << d))) dirty = true; W[rr][cc] |= 1 << d; const nr = rr + DR[d], nc = cc + DC[d]; if (inside(nr, nc)) W[nr][nc] |= 1 << ((d + 2) % 4); }
   function remW(rr, cc, d) { const nr = rr + DR[d], nc = cc + DC[d]; if (!inside(nr, nc)) return; if (W[rr][cc] & (1 << d)) dirty = true; W[rr][cc] &= ~(1 << d); W[nr][nc] &= ~(1 << ((d + 2) % 4)); }
@@ -369,7 +372,7 @@ function simulate(record) {
     for (const k of [0, 1, 3, 2]) { const d = (h + k) % 4; if (W[r][c] & (1 << d)) continue; const nr = r + DR[d], nc = c + DC[d]; if (inside(nr, nc) && D[nr][nc] < bd) { bd = D[nr][nc]; b = d; } }
     return b;
   }
-  function look(q) { if (q === 1) turnR(1); else turnL(); const d = read("F"); if (q === 1) turnL(); else turnR(1); return d; }
+  function look(q) { if (!pro) { const hh = h; turnG((hh + (q === 1 ? 1 : 3)) % 4); const d = read("F"); turnG(hh); return d; } if (q === 1) turnR(1); else turnL(); const d = read("F"); if (q === 1) turnL(); else turnR(1); return d; }
   function sense() {
     const f = read("F"), l = hasL ? read("L") : look(3), rr = hasR ? read("R") : look(1), dl = (h + 3) % 4, dr = (h + 1) % 4;
     for (const [v, d] of [[l, dl], [f, h], [rr, dr]]) { if (v < WALL) addW(r, c, d); else if (v > WALL + HYS) remW(r, c, d); }
@@ -643,7 +646,7 @@ function genCode() {
     Object.assign(v, { LM: port("pLM"), RM: port("pRM"), FE: port("pFE"), LE: hasL ? "Port." + port("pLE") : "None", RE: hasR ? "Port." + port("pRE") : "None",
       HP: cam ? "Port." + port("pHP") : "None", HPOW: $("hpow").value, CAMTXT: cam ? "port " + port("pHP") + ", power " + ($("hpow").value === "0" ? "own battery" : "cable pin " + $("hpow").value) : "not used",
       GOALS: goals.map(([r, c]) => "(" + r + ", " + c + ")").join(", "), MAPROWS: hex.map((s) => '    "' + s + '",').join("\n"),
-      CELL: Math.round(num("cell")), WHEEL: Math.round(num("wheel")), AXLE: Math.round(num("base")), VS: Math.round(num("vs")), VT: Math.round(num("vt")),
+      CELL: Math.round(num("cell")), WHEEL: Math.round(num("wheel")), AXLE: Math.round(num("base")), VS: Math.round(num("vs")), VT: Math.round(num("vt")), TA: Math.round(num("ta")),
       WALLMM: Math.round(num("wall") * 10), FSTOPMM: Math.round(num("fstop") * 10), SIDEMM: Math.round(num("side") * 10), KP: r1(num("kps")) });
   }
   return $(pro ? "tplPro" : "tplSpike").textContent.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v ? String(v[k]) : m));
@@ -682,7 +685,7 @@ function update() {
   $("codeInfo").textContent = S.code.split("\n").length + " lines · " + S.R + " × " + S.C + " maze · " + (runMode() ? "search mode" : "path mode");
   $("how").innerHTML = HOW[S.bot].map((s) => "<li>" + s + "</li>").join("");
   $("warns").innerHTML = warnings().map((s) => "<li>" + s + "</li>").join("");
-  $("calHint").textContent = pro ? "Front stop and side readings come from the cell size and sensor places; ms values from the speed. Tune ms on the real robot." : "Distances go into the program in mm. SPIKE drives by its wheel encoders and gyro, so no timing values are needed.";
+  $("calHint").textContent = pro ? "Front stop and side readings come from the cell size and sensor places; ms values from the speed. Tune ms on the real robot." : "Distances go into the program in mm. SPIKE turns with the gyro (fast turn, then a gyro check to within 0.7°) and drives by its encoders and gyro, so no timing values are needed.";
   document.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== S.bot; });
   document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bot === S.bot)));
   draw(); save();
@@ -706,6 +709,7 @@ function restore() {
   for (const k of ["snap", "autofit", "hasL", "hasR", "hasFL22", "hasFR22", "hasFL45", "hasFR45", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
   if (o.hpow) $("hpow").value = o.hpow;
   for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
+  if (o.f && String(o.f.vt) === "180") $("vt").value = 450;   // old slow default -> fast gyro turns
   S.manualCal = !!o.manualCal;
   grid(o.maze.C, o.maze.R); S.V = o.maze.V; S.Hz = o.maze.Hz; S.goals = new Set(o.maze.goals); S.start = o.maze.start; S.pose = o.maze.pose || null;
   $("cols").value = S.C; $("rows").value = S.R;

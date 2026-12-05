@@ -10,7 +10,7 @@
 # ================================================================
 from pybricks.hubs import PrimeHub
 from pybricks.pupdevices import Motor, UltrasonicSensor
-from pybricks.parameters import Port, Direction, Button, Color
+from pybricks.parameters import Port, Direction, Button, Color, Axis
 from pybricks.robotics import DriveBase
 from pybricks.tools import wait, StopWatch
 try:
@@ -40,7 +40,11 @@ RUN_MODE = {{MODE}}             # 0 = drive the app path, 1 = flood-fill search
 CALIBRATE = False               # True = only print the sensor readings
 CELL = {{CELL}}                 # mm, cell centre to cell centre
 WHEEL, AXLE = {{WHEEL}}, {{AXLE}}   # wheel diameter, wheel to wheel (mm)
-SPEED, TURN_RATE = {{VS}}, {{VT}}   # mm/s, deg/s
+SPEED, TURN_RATE = {{VS}}, {{VT}}   # mm/s, deg/s (fast gyro turns)
+TURN_ACCEL = {{TA}}             # deg/s^2: how hard a turn starts and brakes
+TURN_TOL = 0.7                  # deg: a gyro turn ends within this of the exact maze direction
+FIX_RATE = 150                  # deg/s: gyro correction after a fast turn
+HUB_TOP, HUB_FRONT = Axis.Z, Axis.X   # hub flat, screen up (change if the hub is mounted another way)
 WALL_MM = {{WALLMM}}            # reading below this = wall next to this cell
 FRONT_STOP_MM = {{FSTOPMM}}     # front reading when the robot is in the cell centre
 SIDE_MM = {{SIDEMM}}            # side reading when centred between walls
@@ -48,14 +52,24 @@ KP = {{KP}}                     # deg/s of steering per mm off centre
 GOAL_ID, BLOCK_ID = 1, 2        # HuskyLens Color Recognition: learn ID 1 = goal card, ID 2 = obstacle
 GOAL_W, BLOCK_H = 70, 60        # camera picture size (px) that counts as "in this cell"
 
-hub = PrimeHub()
+hub = PrimeHub(top_side=HUB_TOP, front_side=HUB_FRONT)
+hub.light.on(Color.ORANGE)                      # keep the robot still: the gyro calibrates
+clock = StopWatch()
+try:
+    while not hub.imu.ready() and clock.time() < 3000:
+        wait(10)
+except AttributeError:
+    wait(1000)
 hub.imu.reset_heading(0)
 robot = DriveBase(Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE), Motor(RIGHT_MOTOR), WHEEL, AXLE)
-robot.settings(straight_speed=SPEED, turn_rate=TURN_RATE)
 try:
-    robot.use_gyro(True)
+    robot.settings(straight_speed=SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
+except ValueError:                              # faster than the motors can go: use their limit
+    robot.settings(straight_speed=SPEED, turn_rate=400, turn_acceleration=2500)
+try:
+    robot.use_gyro(True)                        # DriveBase turns and drives straight by the gyro
 except AttributeError:
-    pass
+    pass                                        # older firmware: gyro_turn still corrects with hub.imu
 front = UltrasonicSensor(FRONT_SONAR)
 lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
 rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
@@ -198,10 +212,10 @@ def read(s):
 
 
 def look(right_side):
-    """no sensor on that side: turn, read the front sensor, turn back"""
-    robot.turn(90 if right_side else -90)
+    """no sensor on that side: gyro turn, read the front sensor, gyro turn back"""
+    gyro_turn(maze_heading() + (90 if right_side else -90))
     d = read(front)
-    robot.turn(-90 if right_side else 90)
+    gyro_turn(maze_heading())
     return d
 
 
@@ -235,19 +249,41 @@ def forward_cell():
     return True
 
 
+def wrap(a):
+    a %= 360
+    return a - 360 if a > 180 else a
+
+
+def maze_heading():
+    """gyro heading (deg) of the current maze direction h"""
+    return (h - START[2]) * 90
+
+
 def heading_error():
     """gyro: how far the robot points away from its maze direction (degrees)"""
-    e = (hub.imu.heading() - (h - START[2]) * 90) % 360
-    return e - 360 if e > 180 else e
+    return wrap(hub.imu.heading() - maze_heading())
+
+
+def gyro_turn(target):
+    """fast turn to an exact gyro heading: one quick turn (accelerate, full rate, brake), then the gyro
+    checks the angle and fixes what is left (wheel slip, overshoot). Also removes drift from driving."""
+    e = wrap(target - hub.imu.heading())
+    if abs(e) > TURN_TOL:
+        robot.turn(e)
+    for _ in range(3):
+        e = wrap(target - hub.imu.heading())
+        if abs(e) <= TURN_TOL:
+            break
+        robot.settings(turn_rate=FIX_RATE)
+        robot.turn(e)
+        robot.settings(turn_rate=TURN_RATE)
 
 
 def turn_to(d):
-    """turns to maze direction d with the gyro, which also fixes any drift"""
+    """turns to maze direction d with the gyro"""
     global h
     h = d
-    e = heading_error()
-    if abs(e) > 1:
-        robot.turn(-e)
+    gyro_turn(maze_heading())
 
 
 def outer_walls():
