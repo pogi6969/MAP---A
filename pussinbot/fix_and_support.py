@@ -1,4 +1,4 @@
-"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only > 55 deg overhangs) for the Bambu A1."""
+"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only flat undersides > 70 deg, 12 mm pitch) for the Bambu A1."""
 import sys, numpy as np, trimesh
 from manifold3d import Manifold, Mesh
 src, out_fixed, out_sup = sys.argv[1:4]
@@ -15,7 +15,7 @@ print('parts after fix', len(U.decompose()), 'vol', round(U.volume(), 1))
 def tm(x):
     me = x.to_mesh(); return trimesh.Trimesh(np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts), process=False)
 F = tm(U); F.export(out_fixed)
-GAP, W, SY, SX, STEP = 0.25, 0.5, 6.5, 20.0, 0.5                                       # z gap, single-line width, line pitch y, cross pitch x, sample step                                         # z gap, line width, line pitch y, cross pitch x, sample step
+GAP, W, SY, SX, STEP = 0.25, 0.5, 12.0, 40.0, 0.5                                      # z gap, single-line width, line pitch y, cross pitch x, sample step                                         # z gap, line width, line pitch y, cross pitch x, sample step
 lo, hi = F.bounds
 TR = F.triangles; NZ = F.face_normals[:, 2]
 def hits(px, py):                                                                         # vertical ray: z of hits and normal z
@@ -38,7 +38,7 @@ def columns(pts):                                                               
         floor = 0.0
         for zz, n in zip(z, nz):
             if n < 0:                                                                     # entering the model from below
-                if n < -0.82 and zz - floor > 2 * GAP + 0.4 and zz > 0.3:
+                if n < -0.94 and zz - floor > 2 * GAP + 0.4 and zz > 0.3:
                     res.append((pts[k][0], pts[k][1], floor + (GAP if floor > 0 else 0), zz - GAP))
             else:
                 floor = zz
