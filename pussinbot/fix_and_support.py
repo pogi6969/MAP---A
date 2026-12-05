@@ -1,0 +1,58 @@
+"""Fuse the 6 loose shells, flatten the bottom at z=0, add built-in line supports (0.2 mm gap) for the Bambu A1."""
+import sys, numpy as np, trimesh
+from manifold3d import Manifold, Mesh
+src, out_fixed, out_sup = sys.argv[1:4]
+m = trimesh.load(src)
+M = Manifold(Mesh(vert_properties=np.asarray(m.vertices, dtype=np.float32), tri_verts=np.asarray(m.faces, dtype=np.uint32)))
+P = sorted(M.decompose(), key=lambda p: -p.volume()); U = P[0]
+for p in P[1:]:
+    U = U + p
+    for d in ((0, 0.3, 0), (0, -0.3, 0), (0, 0, -0.3), (0, 0, 0.3), (0.3, 0, 0), (-0.3, 0, 0)):
+        if (p.translate(list(d)) ^ P[0]).volume() > 0.01: U = U + p.translate([v * 4 / 3 for v in d])   # close the 0.2 mm gap: grow 0.4 mm into the body -> fused
+U = U ^ Manifold.cube([1000, 1000, 1000]).translate([-500, -500, 0])                    # flat bottom at z = 0
+print('parts after fix', len(U.decompose()), 'vol', round(U.volume(), 1))
+
+def tm(x):
+    me = x.to_mesh(); return trimesh.Trimesh(np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts), process=False)
+F = tm(U); F.export(out_fixed)
+GAP, W, SY, SX, STEP = 0.2, 0.8, 4.5, 12.0, 0.5                                         # z gap, line width, line pitch y, cross pitch x, sample step
+lo, hi = F.bounds
+TR = F.triangles; NZ = F.face_normals[:, 2]
+def hits(px, py):                                                                         # vertical ray: z of hits and normal z
+    sel = (TR[:, :, 0].min(1) <= px) & (TR[:, :, 0].max(1) >= px) & (TR[:, :, 1].min(1) <= py) & (TR[:, :, 1].max(1) >= py)
+    t = TR[sel]; n = NZ[sel]
+    a, b, c = t[:, 0], t[:, 1], t[:, 2]
+    den = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    ok = np.abs(den) > 1e-12; a, b, c, den, n = a[ok], b[ok], c[ok], den[ok], n[ok]
+    l1 = ((b[:, 1] - c[:, 1]) * (px - c[:, 0]) + (c[:, 0] - b[:, 0]) * (py - c[:, 1])) / den
+    l2 = ((c[:, 1] - a[:, 1]) * (px - c[:, 0]) + (a[:, 0] - c[:, 0]) * (py - c[:, 1])) / den
+    l3 = 1 - l1 - l2; ins = (l1 >= 0) & (l2 >= 0) & (l3 >= 0)
+    return (l1 * a[:, 2] + l2 * b[:, 2] + l3 * c[:, 2])[ins], n[ins]
+def columns(pts):                                                                         # -> list of (x, y, z0, z1) to support
+    res = []
+    for k in range(len(pts)):
+        z, nz = hits(pts[k][0] + 1e-4, pts[k][1] + 1.3e-4)
+        if not len(z): continue
+        order = np.argsort(z); z, nz = z[order], nz[order]
+        keep = np.r_[True, np.diff(z) > 1e-3]; z, nz = z[keep], nz[keep]
+        floor = 0.0
+        for zz, n in zip(z, nz):
+            if n < 0:                                                                     # entering the model from below
+                if n < -0.707 and zz - floor > 2 * GAP + 0.4 and zz > 0.3:
+                    res.append((pts[k][0], pts[k][1], floor + (GAP if floor > 0 else 0), zz - GAP))
+            else:
+                floor = zz
+    return res
+boxes = []
+for y in np.arange(lo[1] + 1, hi[1], SY):                                                 # main lines along x
+    xs = np.arange(lo[0], hi[0], STEP); c = columns(np.c_[xs, np.full_like(xs, y)])
+    boxes += [Manifold.cube([STEP + 0.05, W, z1 - z0]).translate([x - STEP / 2, y - W / 2, z0]) for x, _, z0, z1 in c]
+for x in np.arange(lo[0] + 2, hi[0], SX):                                                 # cross lines along y (stiffness)
+    ys = np.arange(lo[1], hi[1], STEP); c = columns(np.c_[np.full_like(ys, x), ys])
+    boxes += [Manifold.cube([W, STEP + 0.05, z1 - z0]).translate([x - W / 2, y - STEP / 2, z0]) for _, y, z0, z1 in c]
+S = Manifold.batch_boolean(boxes, __import__('manifold3d').OpType.Add) if boxes else Manifold()
+K = U
+for d in ((0.4, 0, 0), (-0.4, 0, 0), (0, 0.4, 0), (0, -0.4, 0), (0, 0, GAP), (0, 0, -GAP)): K = K + U.translate(list(d))
+S = S - K                                                                                 # keep 0.4 mm off the walls, 0.2 mm z gap
+print('support boxes', len(boxes), 'support vol', round(S.volume(), 1), 'clash with part', round((S ^ U).volume(), 3))
+both = trimesh.util.concatenate([F, tm(S)]); both.export(out_sup)
