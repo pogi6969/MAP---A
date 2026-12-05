@@ -45,7 +45,6 @@ sub('FRONT_OFS = 40               #', 'FRONT_OFS = {{FOFS}}               #')
 sub('SEARCH_SPEED = 500           #', 'SEARCH_SPEED = {{VS}}           #')
 sub('RUN_SPEED = 900              #', 'RUN_SPEED = {{VR}}              #')
 sub('SMOOTH_SPEED = 600           #', 'SMOOTH_SPEED = {{VM}}           #')
-sub('USE_CARDS = True             #', 'USE_CARDS = {{CARDS}}             #')
 sub('H_REF = 180                  #', 'H_REF = {{HREF}}                  #')
 sub('OBST_NEAR_Y = 185            #', 'OBST_NEAR_Y = {{OBSTY}}            #')
 sub('''def flood(targets, known_only=False):''', '''def load_app_map():

@@ -278,19 +278,23 @@ robot = DriveBase(left, right, wheel_diameter=56, axle_track=${Math.round(c.base
 cam = HuskyLens(Port.${c.camPort || "F"}, 9600, 2)     # power from hub cable pin 2 (LM2596 board)
 print("HuskyLens", "OK" if cam.ok else "not answering")
 cam.line_mode()                         # Line Tracking: learn the line on the camera first
-SPEED = 140                             # mm/s
-KP = 1.1                                # deg/s per pixel the line is off the picture centre
+FAST, SLOW = 400, 150                  # mm/s on straights / in sharp curves
+KP = 1.2                               # deg/s per pixel the line is off the picture centre
+KA = 0.6                               # deg/s per pixel the arrow leans (line bending ahead)
+KD = 2.0                               # damping
 last = 0
 
 while True:
     arrows = cam.arrows()
     if arrows:
         a = arrows[0]                   # (id, x_tail, y_tail, x_head, y_head)
-        error = (a[1] + a[3]) / 2 - 160
-        robot.drive(SPEED, KP * error)
+        error = (a[1] + a[3]) / 2 - 160 # + = line is right of the centre
+        lean = a[3] - a[1]              # + = line bends to the right ahead
+        steer = KP * error + KA * lean + KD * (error - last)
+        robot.drive(max(SLOW, FAST - abs(steer) * 1.5), steer)   # slow down in curves
         last = error
     else:                               # line lost: spin back the way it went
-        robot.drive(40, 160 if last > 0 else -160)
+        robot.drive(60, 300 if last > 0 else -300)
 `;
   if (c.n === 1) return head + `
 sensor = ColorSensor(Port.${ports[0] || "C"})

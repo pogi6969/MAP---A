@@ -196,10 +196,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <option value="0">Own battery, not from the hub</option>
           </select>
         </label>
-        <label class="check"><input id="cards" type="checkbox" checked> Follow LEFT / RIGHT / GOAL cards</label>
+        <p class="hint">HuskyLens Color Recognition: learn only <b>ID 1 = wall colour</b>. No other IDs.</p>
         <div class="fields two">
           <label class="f" for="href"><span>Wall height when centred <span class="u">px</span></span><input id="href" type="number" value="180"></label>
-          <label class="f" for="obsty"><span>Obstacle row, next cell <span class="u">px</span></span><input id="obsty" type="number" value="185"></label>
         </div>
       </div>
       <ul class="warns" id="warns" aria-live="polite"></ul>
@@ -238,14 +237,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 #   MEMORY: map saved in the hub - next run is a SMOOTH run (no stops, corners driven as arcs)
 #  EYES: 3 ultrasonic sensors (exact wall distances) + HuskyLens camera (Color Recognition):
 #   STRAIGHT / AVOID WALLS : black side walls in the picture -> extra steering on top of the ultrasonic centring
-#   OBSTACLE AHEAD         : obstacle colour in the next cell -> put on the map as a wall, flood fill goes round it
-#                            (obstacle suddenly close while driving -> stop, back to the cell centre, re-plan)
-#   WALL AHEAD             : black wall filling the bottom of the picture = wall at the end of this cell
-#   WHERE / WHEN TO TURN   : at every cell centre from the flood fill; a LEFT / RIGHT card on the wall ahead
-#                            overrides it (search only); the GOAL card makes that cell the goal
+#   WALL AHEAD             : wall colour filling the bottom of the picture = wall at the end of this cell
+#   WHERE / WHEN TO TURN   : at every cell centre from the flood fill
 #  No camera / camera not answering -> it runs as the plain ultrasonic micromouse.
-#  HuskyLens: Color Recognition, Learn Multiple ON, learn: ID1 = BLACK wall, ID2 = obstacle,
-#             ID3 = LEFT card, ID4 = RIGHT card, ID5 = GOAL card (2-5 optional).
+#  HuskyLens: Color Recognition, learn ONLY ID1 = the WALL colour (no other IDs are used).
 #             General Settings: Protocol Type = Serial, UART Baudrate = 115200.
 #  Wiring: HuskyLens T -> port {{HP}} pin 6, R -> pin 5, GND -> pin 3, + to a 5 V power bank (its GND to pin 3 too).
 #  Set CALIBRATE = True first: robot stands still and prints the 3 ultrasonic values + what the camera sees.
@@ -324,8 +319,8 @@ TOO_CLOSE = 25               # mm closer than centred = about to scrape a side w
 AVOID = 3.0                  # deg/s of extra steering per mm inside TOO_CLOSE (pushes off the wall)
 
 # ---------------- CAMERA (picture 320 x 240) ----------------
-WALL_ID, OBST_ID, LEFT_ID, RIGHT_ID, GOAL_ID = 1, 2, 3, 4, 5
-USE_CARDS = {{CARDS}}             # LEFT / RIGHT / GOAL cards change the route
+WALL_ID = 1                  # the ONLY colour ID: learn the wall colour as ID 1 (other IDs are ignored)
+USE_CARDS = False            # no cards: only the wall colour is used
 H_REF = {{HREF}}                  # side wall block height when centred (CALIBRATE shows "wall h")
 OBST_NEAR_Y = {{OBSTY}}            # at a cell centre: obstacle bottom edge below this row = obstacle in the next cell
 OBST_STOP_Y = 236            # while driving: obstacle reaching this row = right in front -> stop
@@ -507,16 +502,6 @@ def analyse(blocks):
                     R, sides = min(R, x0), sides | 2
             if path and ((tl and tr) or (tl and x1 >= p1) or (tr and x0 <= p0) or not (tl or tr)):
                 wall_row = max(wall_row, y1)                   # wall across the path: lower = closer
-        elif i == OBST_ID and w * h >= MIN_AREA:
-            if path:
-                obst = max(obst, y1)
-        elif w >= SIGN_W:
-            if i == LEFT_ID:
-                card = "L"
-            elif i == RIGHT_ID:
-                card = "R"
-            elif i == GOAL_ID:
-                goal = True
     l_wall, r_wall = hL >= SIDE_H, hR >= SIDE_H
     if sides == 3 and l_wall and r_wall and not full:
         err = (L + R) / 2 - 160 + K_H * (hL - hR)              # middle of the corridor, pointing straight
@@ -1126,9 +1111,9 @@ const TPL = $("tpl").textContent;
 const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], LET = "NESW";
 const PORTS = ["A", "B", "C", "D", "E", "F"];
 const DEF = { cell: 250, wallT: 12, wheel: 56, axle: 112, sofs: 40, fofs: 40, vs: 350, vr: 700, vm: 600,
-  pLM: "E", pRM: "B", pHP: "F", pFE: "C", pRE: "A", pLE: "D", hpow: "2", cards: true, href: 180, obsty: 185, style: "cells" };
+  pLM: "E", pRM: "B", pHP: "F", pFE: "C", pRE: "A", pLE: "D", hpow: "2", href: 180, style: "cells" };
 const LIM = { cell: [120, 600], wallT: [1, 60], wheel: [20, 120], axle: [40, 300], sofs: [0, 200], fofs: [0, 200],
-  vs: [50, 1500], vr: [50, 1500], vm: [50, 1500], href: [20, 240], obsty: [60, 240] };
+  vs: [50, 1500], vr: [50, 1500], vm: [50, 1500], href: [20, 240] };
 // sample maze: [x from the left, y from the bottom, side 0 N 1 E 2 S 3 W]
 const SAMPLE = [[0,0,0],[1,0,0],[2,0,0],[3,0,0],[3,1,0],[1,2,1],[1,3,1],[1,4,0],[2,4,0],[3,4,1],
   [2,2,3],[2,3,3],[2,3,0],[3,3,0],[3,3,1],[3,2,2],[4,4,2],[5,1,2]];
@@ -1477,7 +1462,7 @@ function fillPorts() {
 function saveSettings() {
   try {
     const o = {};
-    for (const k of Object.keys(DEF)) o[k] = k === "cards" ? $("cards").checked : k === "style" ? styleVal() : $(k).value;
+    for (const k of Object.keys(DEF)) o[k] = k === "style" ? styleVal() : $(k).value;
     localStorage.setItem(KEY, JSON.stringify(o));
   } catch (e) { /* storage blocked: settings just are not remembered */ }
 }
@@ -1487,7 +1472,7 @@ function loadSettings() {
   if (!o || typeof o !== "object") return;
   for (const k of Object.keys(DEF)) {
     if (!(k in o)) continue;
-    if (k === "cards") $("cards").checked = !!o[k];
+    if (k === "cards") continue;
     else if (k === "style") { const r = document.querySelector('input[name="style"][value="' + String(o[k]).replace(/[^a-z]/g, "") + '"]'); if (r) r.checked = true; }
     else if ($(k).tagName === "SELECT") { if ([...$(k).options].some((op) => op.value === String(o[k]))) $(k).value = String(o[k]); }
     else $(k).value = String(o[k]).replace(/[^0-9]/g, "") || DEF[k];
@@ -1508,7 +1493,7 @@ function genCode() {
   const F = {
     W: S.C, H: S.R, SX: S.start.c, SY: S.R - 1 - S.start.r, SH: S.start.h, GOALS: "[" + goals.join(", ") + "]",
     CELL: num("cell"), WALLT: num("wallT"), WHEEL: num("wheel"), AXLE: num("axle"), SOFS: num("sofs"), FOFS: num("fofs"),
-    VS: num("vs"), VR: num("vr"), VM: num("vm"), CARDS: $("cards").checked ? "True" : "False", HREF: num("href"), OBSTY: num("obsty"),
+    VS: num("vs"), VR: num("vr"), VM: num("vm"), HREF: num("href"), OBSTY: 185,
     LM: $("pLM").value, RM: $("pRM").value, FE: $("pFE").value, RE: $("pRE").value, LE: $("pLE").value, HP: $("pHP").value,
     HPOW: $("hpow").value, USEMAP: style === "search" ? "False" : "True", STYLE: style === "arcs" ? "arcs" : "cells",
     PATH: info ? info.dirs.map((d) => LET[d]).join("") : "", MAPROWS: rows.join("\n"),
@@ -1665,8 +1650,8 @@ for (const id of ["cols", "rows"]) $(id).addEventListener("change", () => {
 $("thr").addEventListener("input", () => { S.thrAuto = false; S.thr = parseInt($("thr").value, 10); if (S.img) detect(false); update(); });
 $("lightWalls").addEventListener("change", () => { S.thrAuto = true; if (S.img && detect(true)) defaultsStartGoal(); update(); });
 $("autoBtn").addEventListener("click", () => { S.thrAuto = true; if (S.img && detect(true)) keepStartGoal(); update(); });
-document.querySelectorAll("input[name=style], #cards").forEach((el) => el.addEventListener("change", update));
-for (const id of ["cell", "wallT", "wheel", "axle", "sofs", "fofs", "vs", "vr", "vm", "href", "obsty"]) $(id).addEventListener("input", update);
+document.querySelectorAll("input[name=style]").forEach((el) => el.addEventListener("change", update));
+for (const id of ["cell", "wallT", "wheel", "axle", "sofs", "fofs", "vs", "vr", "vm", "href"]) $(id).addEventListener("input", update);
 for (const id of ["pLM", "pRM", "pHP", "pFE", "pRE", "pLE", "hpow"]) $(id).addEventListener("change", update);
 const mq = window.matchMedia("(prefers-color-scheme: dark)");
 if (mq.addEventListener) mq.addEventListener("change", draw);

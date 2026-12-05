@@ -625,19 +625,23 @@ robot = DriveBase(left, right, wheel_diameter=56, axle_track=${Math.round(c.base
 cam = HuskyLens(Port.${c.camPort || "F"}, 9600, 2)     # power from hub cable pin 2 (LM2596 board)
 print("HuskyLens", "OK" if cam.ok else "not answering")
 cam.line_mode()                         # Line Tracking: learn the line on the camera first
-SPEED = 140                             # mm/s
-KP = 1.1                                # deg/s per pixel the line is off the picture centre
+FAST, SLOW = 400, 150                  # mm/s on straights / in sharp curves
+KP = 1.2                               # deg/s per pixel the line is off the picture centre
+KA = 0.6                               # deg/s per pixel the arrow leans (line bending ahead)
+KD = 2.0                               # damping
 last = 0
 
 while True:
     arrows = cam.arrows()
     if arrows:
         a = arrows[0]                   # (id, x_tail, y_tail, x_head, y_head)
-        error = (a[1] + a[3]) / 2 - 160
-        robot.drive(SPEED, KP * error)
+        error = (a[1] + a[3]) / 2 - 160 # + = line is right of the centre
+        lean = a[3] - a[1]              # + = line bends to the right ahead
+        steer = KP * error + KA * lean + KD * (error - last)
+        robot.drive(max(SLOW, FAST - abs(steer) * 1.5), steer)   # slow down in curves
         last = error
     else:                               # line lost: spin back the way it went
-        robot.drive(40, 160 if last > 0 else -160)
+        robot.drive(60, 300 if last > 0 else -300)
 `;
   if (c.n === 1) return head + `
 sensor = ColorSensor(Port.${ports[0] || "C"})
@@ -964,14 +968,17 @@ $("code").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventD
   t.value = t.value.slice(0, a) + "    " + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = a + 4; } });
 $("code").addEventListener("input", save);
 $("resetCode").addEventListener("click", () => { $("code").value = exampleFor(); save(); });
-const KEY = "robot-line-sim:v1", OLD_KEY = "linea-viper-sim:v2", FIELDS = ["bot", "look", "nS", "pitch", "ahead", "base", "vmax", "tlim", "pins", "mpins", "camPort", "matW"];
+const HUSKY = !!window.__HUSKY_LINE, KEY = HUSKY ? "robot-line-husky:v1" : "robot-line-sim:v1", OLD_KEY = "linea-viper-sim:v2", FIELDS = ["bot", "look", "nS", "pitch", "ahead", "base", "vmax", "tlim", "pins", "mpins", "camPort", "matW"];
 function save() { try { const o = { codes: Object.assign({}, S.codes, { [S.bot]: $("code").value }), cam: $("cam").checked, autoAdj: $("autoAdj").checked };
   FIELDS.forEach((k) => { o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* not saved */ } }
 function restore() { let o = null, old = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); old = JSON.parse(localStorage.getItem(OLD_KEY) || "null"); } catch (e) { o = null; }
   S.codes = (o && o.codes) || {}; if (!S.codes.viper && old && typeof old.code === "string") S.codes.viper = old.code;
   if (o) { $("bot").value = BOTS[o.bot] ? o.bot : "viper"; botUI(false); FIELDS.forEach((k) => { if (o[k] !== undefined && $(k)) $(k).value = String(o[k]); }); $("cam").checked = !!o.cam; if (o.autoAdj === false) $("autoAdj").checked = false; }
   else if (old) ["look", "nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (old[k] !== undefined && $(k)) $(k).value = String(old[k]); });
+  if (o && o.bot === "spike" && o.mpins === "A,B") { $("mpins").value = "E,B"; $("pins").value = String(o.pins || "").replace(/E/g, "A"); if (/left = Motor\(Port\.A, Direction/.test(S.codes.spike || "")) delete S.codes.spike; }   // old default ports
+  if (/^SPEED = 1[24]0 {20,}# mm\/s$/m.test(S.codes.spike || "")) delete S.codes.spike;   // old slow example -> new fast one
   S.bot = $("bot").value; botUI(false); if (o && o.nS) $("nS").value = String(o.nS);
+  if (HUSKY) { const fresh = !o || o.bot !== "spike"; $("bot").value = "spike"; S.bot = "spike"; botUI(fresh); $("cam").checked = true; $("bot").disabled = true; $("cam").disabled = true; }   // HuskyLens line tracer
   $("code").value = S.codes[S.bot] || exampleFor(); }
 window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg, draw, track: () => ({ MW, MH, gray, w: mat.width }) };
 restore(); loadTrack("oval");

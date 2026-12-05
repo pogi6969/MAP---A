@@ -122,14 +122,17 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ code: $("code
 function restore() { let o = null, old = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); old = JSON.parse(localStorage.getItem(OLD_KEY) || "null"); } catch (e) { o = null; }
   $("code").value = o && typeof o.code === "string" ? o.code : (old && typeof old.code === "string" ? old.code : EXAMPLE);
   if (o) ["look", "nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (o[k] !== undefined && $(k)) $(k).value = String(o[k]); }); }''',
-'''const KEY = "robot-line-sim:v1", OLD_KEY = "linea-viper-sim:v2", FIELDS = ["bot", "look", "nS", "pitch", "ahead", "base", "vmax", "tlim", "pins", "mpins", "camPort", "matW"];
+'''const HUSKY = !!window.__HUSKY_LINE, KEY = HUSKY ? "robot-line-husky:v1" : "robot-line-sim:v1", OLD_KEY = "linea-viper-sim:v2", FIELDS = ["bot", "look", "nS", "pitch", "ahead", "base", "vmax", "tlim", "pins", "mpins", "camPort", "matW"];
 function save() { try { const o = { codes: Object.assign({}, S.codes, { [S.bot]: $("code").value }), cam: $("cam").checked, autoAdj: $("autoAdj").checked };
   FIELDS.forEach((k) => { o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* not saved */ } }
 function restore() { let o = null, old = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); old = JSON.parse(localStorage.getItem(OLD_KEY) || "null"); } catch (e) { o = null; }
   S.codes = (o && o.codes) || {}; if (!S.codes.viper && old && typeof old.code === "string") S.codes.viper = old.code;
   if (o) { $("bot").value = BOTS[o.bot] ? o.bot : "viper"; botUI(false); FIELDS.forEach((k) => { if (o[k] !== undefined && $(k)) $(k).value = String(o[k]); }); $("cam").checked = !!o.cam; if (o.autoAdj === false) $("autoAdj").checked = false; }
   else if (old) ["look", "nS", "pitch", "ahead", "base", "vmax", "tlim"].forEach((k) => { if (old[k] !== undefined && $(k)) $(k).value = String(old[k]); });
+  if (o && o.bot === "spike" && o.mpins === "A,B") { $("mpins").value = "E,B"; $("pins").value = String(o.pins || "").replace(/E/g, "A"); if (/left = Motor\\(Port\\.A, Direction/.test(S.codes.spike || "")) delete S.codes.spike; }   // old default ports
+  if (/^SPEED = 1[24]0 {20,}# mm\\/s$/m.test(S.codes.spike || "")) delete S.codes.spike;   // old slow example -> new fast one
   S.bot = $("bot").value; botUI(false); if (o && o.nS) $("nS").value = String(o.nS);
+  if (HUSKY) { const fresh = !o || o.bot !== "spike"; $("bot").value = "spike"; S.bot = "spike"; botUI(fresh); $("cam").checked = true; $("bot").disabled = true; $("cam").disabled = true; }   // HuskyLens line tracer
   $("code").value = S.codes[S.bot] || exampleFor(); }''')
 rep('window.__viper = { S, runSketch, calibrate, transpile, loadTrack };', 'window.__viper = { S, runSketch, calibrate, transpile, loadTrack, pyToJs, cropMat, processTrack, exampleFor, cfg, draw, track: () => ({ MW, MH, gray, w: mat.width }) };')
 VV = open(os.path.join(ROOT, 'robot-lab/assets/viper_versions.json'), encoding='utf-8').read()

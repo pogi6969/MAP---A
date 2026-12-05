@@ -60,6 +60,9 @@ def auto(kind):
 # (id, group, sub-tab name, tooltip, page)
 APPS = [
     ('line', 'Line Simulator', 'Simulator', 'Line tracks: LineaViper, MOTION 2350 Pro, SPIKE', line),
+    ('huskyline', 'Line Simulator', 'HuskyLens line tracer', 'SPIKE + HuskyLens line tracking: simulator and code generator',
+     line.replace('<title>Robot Line Sim</title>', '<title>HuskyLens Line Tracer</title><script>window.__HUSKY_LINE=1</script>')
+         .replace('<h1>Robot Line Sim</h1>', '<h1>HuskyLens Line Tracer</h1>')),
     ('spikeline', 'Line Simulator', 'SPIKE line coder', 'SPIKE Prime line coder (beta)', rd('pybricks-line/line_coder.html')),
     ('viper', 'Line Simulator', 'Viper Wi-Fi', 'LineaViper Wi-Fi control panel', rd('linea-viper-web/index.html')),
     ('maze', 'Maze Simulator', 'Maze Runner', 'MOTION 2350 Pro · SPIKE + HuskyLens', maze),

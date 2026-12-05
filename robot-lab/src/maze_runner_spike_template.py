@@ -55,8 +55,8 @@ TOO_CLOSE = 25                  # mm closer than centred = about to scrape a sid
 AVOID = 3.0                     # deg/s extra steering per mm inside TOO_CLOSE (pushes off the wall)
 MAX_STEER = 90                  # deg/s
 V_MIN = 120                     # mm/s at the end of the braking curve
-GOAL_ID, BLOCK_ID = 1, 2        # HuskyLens Color Recognition: learn ID 1 = goal card, ID 2 = obstacle
-GOAL_W, BLOCK_H = 70, 60        # camera picture size (px) that counts as "in this cell"
+WALL_ID = 1                     # HuskyLens Color Recognition: learn ONLY ID 1 = the wall colour (no other IDs)
+WALL_H = 60                     # wall-colour block this tall (px) across the middle = wall at the end of this cell
 
 hub = PrimeHub(top_side=HUB_TOP, front_side=HUB_FRONT)
 hub.light.on(Color.ORANGE)                      # keep the robot still: the gyro calibrates
@@ -379,12 +379,8 @@ def camera_check():
         return
     b = cam.blocks()
     for (i, x, y, w, hh) in (b or []):
-        if i == BLOCK_ID and hh >= BLOCK_H:
-            add_wall(r, c, h)                   # obstacle in the next cell: treat it like a wall
-            print("obstacle ahead of", r, c)
-        if i == GOAL_ID and w >= GOAL_W and (r, c) not in goals:
-            goals.append((r, c))                # goal card on the wall of this cell
-            print("GOAL card at", r, c)
+        if i == WALL_ID and hh >= WALL_H and x - w // 2 < 160 < x + w // 2:
+            add_wall(r, c, h)                   # wall colour across the picture centre: wall ahead
 
 
 def sense():

@@ -7,14 +7,10 @@
 #   MEMORY: map saved in the hub - next run is a SMOOTH run (no stops, corners driven as arcs)
 #  EYES: 3 ultrasonic sensors (exact wall distances) + HuskyLens camera (Color Recognition):
 #   STRAIGHT / AVOID WALLS : black side walls in the picture -> extra steering on top of the ultrasonic centring
-#   OBSTACLE AHEAD         : obstacle colour in the next cell -> put on the map as a wall, flood fill goes round it
-#                            (obstacle suddenly close while driving -> stop, back to the cell centre, re-plan)
-#   WALL AHEAD             : black wall filling the bottom of the picture = wall at the end of this cell
-#   WHERE / WHEN TO TURN   : at every cell centre from the flood fill; a LEFT / RIGHT card on the wall ahead
-#                            overrides it (search only); the GOAL card makes that cell the goal
+#   WALL AHEAD             : wall colour filling the bottom of the picture = wall at the end of this cell
+#   WHERE / WHEN TO TURN   : at every cell centre from the flood fill
 #  No camera / camera not answering -> it runs as the plain ultrasonic micromouse.
-#  HuskyLens: Color Recognition, Learn Multiple ON, learn: ID1 = BLACK wall, ID2 = obstacle,
-#             ID3 = LEFT card, ID4 = RIGHT card, ID5 = GOAL card (2-5 optional).
+#  HuskyLens: Color Recognition, learn ONLY ID1 = the WALL colour (no other IDs are used).
 #             General Settings: Protocol Type = Serial, UART Baudrate = 115200.
 #  Wiring: HuskyLens T -> port F pin 6, R -> pin 5, GND -> pin 3, + to a 5 V power bank (its GND to pin 3 too).
 #  Set CALIBRATE = True first: robot stands still and prints the 3 ultrasonic values + what the camera sees.
@@ -84,8 +80,8 @@ TOO_CLOSE = 25               # mm closer than centred = about to scrape a side w
 AVOID = 3.0                  # deg/s of extra steering per mm inside TOO_CLOSE (pushes off the wall)
 
 # ---------------- CAMERA (picture 320 x 240) ----------------
-WALL_ID, OBST_ID, LEFT_ID, RIGHT_ID, GOAL_ID = 1, 2, 3, 4, 5
-USE_CARDS = True             # LEFT / RIGHT / GOAL cards change the route
+WALL_ID = 1                  # the ONLY colour ID: learn the wall colour as ID 1 (other IDs are ignored)
+USE_CARDS = False            # no cards: only the wall colour is used
 H_REF = 180                  # side wall block height when centred (CALIBRATE shows "wall h")
 OBST_NEAR_Y = 185            # at a cell centre: obstacle bottom edge below this row = obstacle in the next cell
 OBST_STOP_Y = 236            # while driving: obstacle reaching this row = right in front -> stop
@@ -267,16 +263,6 @@ def analyse(blocks):
                     R, sides = min(R, x0), sides | 2
             if path and ((tl and tr) or (tl and x1 >= p1) or (tr and x0 <= p0) or not (tl or tr)):
                 wall_row = max(wall_row, y1)                   # wall across the path: lower = closer
-        elif i == OBST_ID and w * h >= MIN_AREA:
-            if path:
-                obst = max(obst, y1)
-        elif w >= SIGN_W:
-            if i == LEFT_ID:
-                card = "L"
-            elif i == RIGHT_ID:
-                card = "R"
-            elif i == GOAL_ID:
-                goal = True
     l_wall, r_wall = hL >= SIDE_H, hR >= SIDE_H
     if sides == 3 and l_wall and r_wall and not full:
         err = (L + R) / 2 - 160 + K_H * (hL - hR)              # middle of the corridor, pointing straight
