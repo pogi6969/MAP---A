@@ -26,9 +26,10 @@ WY0 = GF + 0.3                                    # wheel inner face |y|
 SW = WY0 + WW                                     # wheel outer face |y|
 S = 47.6 + 1.2                                    # body half width = board edge + wall (wheels stick out past it)
 RE = WY0 - 2.5                                    # holder outer end |y|
-WT, FL, H = 1.2, 1.26, 18.5                        # wall, floor, wall height
-XR, RB, XF, FW = -18.0, 3.0, 37.0, 3.0            # rear face, rear bar, front wall inner face, front wall (board 57.2 fits)
-BL, BH = 10.0, 8.0                               # blade length, blade height at the front wall
+WT, FL, H = 2.0, 1.26, 18.5                        # wall (2 mm, sturdy), floor, wall height
+PT = 2.0                                          # flat bottom plate thickness
+XR, RB, XF, FW = -18.0, 4.0, 37.0, 3.0            # rear face, rear bar, front wall inner face, front wall (board 57.2 fits)
+BL, BH = 12.0, 8.0                               # blade length, blade height at the front wall
 TIP, BT = XF + FW + BL, S - 11                    # blade tip x, tip half width
 RW = 2.0                                          # ring wall
 FZ = FL                                           # floor on the bed
@@ -69,11 +70,11 @@ def holder():                                     # one slit ring for both motor
 def chassis():
     m = box(XR, XF + FW, -S, S, FZ - FL, FZ)                                                 # raised floor, motors sit on it
     SB = AZ - WD / 2 + 0.5                                                                  # flat base 0.5 mm above the ground, level, wheels touch
-    m += box(XR, XF + FW, -S, S, SB, SB + FL)                                                # flat bottom plate (prints on the bed)
+    m += box(XR, XF + FW, -S, S, SB, SB + PT)                                                # flat solid bottom plate (prints on the bed)
     for s in (1, -1): m += box(XR, XF + FW, s * S - (WT if s > 0 else 0), s * S + (0 if s > 0 else WT), SB, H)
-    for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 0.6, y + 0.6, SB, FZ - FL)     # ribs between plate and floor
+    for y in (0, 14, -14, 28, -28): m += box(XR, XF + FW, y - 1.0, y + 1.0, SB, FZ - FL)     # 2 mm ribs between plate and floor
     m += box(XR, XR + RB, -S, S, SB, H) + box(XF, XF + FW, -S, S, SB, H)
-    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, SB, BH), box(TIP - 0.01, TIP, -BT, BT, SB, SB + 0.8)]))   # blade, flat bottom
+    m += Manifold.hull(Manifold.compose([box(XF + FW - 0.01, XF + FW, -S, S, SB, BH), box(TIP - 0.01, TIP, -BT, BT, SB, SB + 0.6)]))   # scoop: sharp wedge, flat bottom 0.5 mm off the ground
     for x0, x1 in ((XR + RB + 2, XA - 11.85), (XA + 11.85, XF - 2)): m -= box(x0, x1, -31, 31, -1, FL + 1)   # floor lightening windows
     m += holder()
     for x in (BXC - HX, BXC + HX):                                                          # MOTION 2350 Pro posts
@@ -109,8 +110,8 @@ if __name__ == '__main__':
     stl = os.path.join(HERE, 'sumo_pulse850_chassis.stl'); open(stl, 'wb').write(b'\0' * 80 + np.uint32(len(T)).tobytes() + r.tobytes())
     for g in glob.glob(os.path.join(HERE, '*.gcode')): os.remove(g)
     gc = os.path.join(HERE, 'sumo_pulse850_chassis.gcode')
-    subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), '--layer-height', '0.32', '--perimeters', '1',
-                    '--fill-density', '8%', '--fill-pattern', 'lightning', '--top-solid-layers', '2', '--bottom-solid-layers', '2', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05', '--external-perimeter-speed', '90', '--small-perimeter-speed', '80', '--perimeter-speed', '120', '--solid-infill-speed', '140', '--top-solid-infill-speed', '100', '--gap-fill-speed', '100', '--first-layer-speed', '50', '--fill-density', '5%', '--default-acceleration', '2000', '--perimeter-acceleration', '2000', '--external-perimeter-acceleration', '2000', '--infill-acceleration', '2000', '--solid-infill-acceleration', '2000', '--top-solid-infill-acceleration', '2000',
+    subprocess.run(['prusa-slicer', '--export-gcode', '--load', os.path.join(HERE, 'cr6se_petg_fast.ini'), '--layer-height', '0.32', '--perimeters', '2',
+                    '--fill-density', '15%', '--fill-pattern', 'grid', '--top-solid-layers', '3', '--bottom-solid-layers', '3', '--retract-lift', '0', '--solid-infill-below-area', '0', '--gcode-resolution', '0.05', '--external-perimeter-speed', '60', '--small-perimeter-speed', '80', '--perimeter-speed', '120', '--solid-infill-speed', '140', '--top-solid-infill-speed', '100', '--gap-fill-speed', '100', '--first-layer-speed', '50', '--default-acceleration', '2000', '--perimeter-acceleration', '2000', '--external-perimeter-acceleration', '2000', '--infill-acceleration', '2000', '--solid-infill-acceleration', '2000', '--top-solid-infill-acceleration', '2000',
                     '--center', '117.5,117.5', '--output', gc, stl], check=True, capture_output=True)
     t = re.search(r'estimated printing time \(normal mode\) = ([^\n]+)', open(gc).read()).group(1)
     out = os.path.join(HERE, 'sumo_pulse850_chassis_PETG_' + ''.join(n + u for n, u in re.findall(r'(\d+)([dhm])', t)) + '.gcode'); os.replace(gc, out)
@@ -129,5 +130,5 @@ if __name__ == '__main__':
         ax.add_collection3d(Poly3DCollection(np.concatenate(TT), facecolors=np.concatenate(CC), edgecolors='none'))
         ax.set_xlim(-35, 75); ax.set_ylim(-55, 55); ax.set_zlim(-35, 75); ax.set_box_aspect((1, 1, 1), zoom=1.35); ax.view_init(*view); ax.axis('off')
         ax.set_title(title, fontsize=10)
-    fig.suptitle(f'Small sumo, PULSE 850 in line: {b[3] - b[0]:.0f} x {b[4] - b[1]:.0f} mm, board posts 88 x 48 (M3)', fontsize=11)
+    fig.suptitle(f'Small sumo, PULSE 850 in line: {b[3] - b[0]:.0f} x {b[4] - b[1]:.0f} mm, board posts 72 x 48 (M3)', fontsize=11)
     plt.tight_layout(); plt.savefig(os.path.join(HERE, 'preview.png'), dpi=100)
