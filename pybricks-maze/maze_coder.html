@@ -56,7 +56,7 @@ ol{margin:6px 0 0;padding-left:20px}
       <label>Wheel Ø mm<input id="wheel" type="number" value="56"></label>
       <label>Axle track mm<input id="axle" type="number" value="112"></label>
       <label>Cell size mm<input id="cell" type="number" value="250"></label>
-      <label>Speed mm/s<input id="speed" type="number" value="450"></label>
+      <label>Speed mm/s<input id="speed" type="number" value="650"></label>
       <label>Turn speed °/s<input id="tspeed" type="number" value="450"></label>
       <label>Front stop mm<input id="fstop" type="number" value="80"></label>
       <label>Side centred mm<input id="sidec" type="number" value="80"></label>
@@ -166,7 +166,7 @@ function header(title){
 `TURN_SPEED = ${num("tspeed")}     # deg/s (fast gyro turns)`,
 `TURN_ACCEL = 3000                # deg/s^2`,
 `TURN_TOL = 0.7                   # deg: a gyro turn ends within this of the exact angle`,
-`ACCEL = 1500                     # mm/s^2, also used for braking: v^2 = v_end^2 + 2*a*d`,
+`ACCEL = 2500                     # mm/s^2, also used for braking: v^2 = v_end^2 + 2*a*d`,
 `FRONT_STOP = ${num("fstop")}      # stop this far from a front wall`,
 `SIDE_CENTER = ${num("sidec")}     # side reading when centred`,
 `WALL = ${num("wallth")}           # reading below this = wall`,

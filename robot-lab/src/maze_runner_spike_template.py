@@ -42,6 +42,7 @@ CELL = {{CELL}}                 # mm, cell centre to cell centre
 WHEEL, AXLE = {{WHEEL}}, {{AXLE}}   # wheel diameter, wheel to wheel (mm)
 SPEED, TURN_RATE = {{VS}}, {{VT}}   # mm/s, deg/s (fast gyro turns)
 TURN_ACCEL = {{TA}}             # deg/s^2: how hard a turn starts and brakes
+STRAIGHT_ACCEL = 2500           # mm/s^2: fast start and braking on straights
 TURN_TOL = 0.7                  # deg: a gyro turn ends within this of the exact maze direction
 FIX_RATE = 150                  # deg/s: gyro correction after a fast turn
 HUB_TOP, HUB_FRONT = Axis.Z, Axis.X   # hub flat, screen up (change if the hub is mounted another way)
@@ -63,9 +64,9 @@ except AttributeError:
 hub.imu.reset_heading(0)
 robot = DriveBase(Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE), Motor(RIGHT_MOTOR), WHEEL, AXLE)
 try:
-    robot.settings(straight_speed=SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
+    robot.settings(straight_speed=SPEED, straight_acceleration=STRAIGHT_ACCEL, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
 except ValueError:                              # faster than the motors can go: use their limit
-    robot.settings(straight_speed=SPEED, turn_rate=400, turn_acceleration=2500)
+    robot.settings(straight_speed=min(SPEED, 400), straight_acceleration=2000, turn_rate=400, turn_acceleration=2500)
 try:
     robot.use_gyro(True)                        # DriveBase turns and drives straight by the gyro
 except AttributeError:

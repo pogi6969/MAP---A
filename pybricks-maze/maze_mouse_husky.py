@@ -67,12 +67,12 @@ FRONT_WALL = FRONT_CENTER + CELL / 2     # front reading below this = wall at th
 SENSOR_MIN = 30                          # ultrasonic blind zone; below this = very close
 
 # ---------------- MOTION ----------------
-SEARCH_SPEED = 350           # mm/s
-RUN_SPEED = 700              # mm/s (speed run)
+SEARCH_SPEED = 500           # mm/s
+RUN_SPEED = 900              # mm/s (speed run)
 SMOOTH_SPEED = 600           # mm/s on remembered runs
 ARC_SPEED = 300              # mm/s through the arc turns
 V_MIN = 120                  # mm/s minimum while braking
-ACCEL = 1800                 # mm/s^2 (used for the braking curve too)
+ACCEL = 2500                 # mm/s^2 (used for the braking curve too)
 TURN_SPEED = 450             # deg/s (fast gyro turns)
 TURN_ACCEL = 3000            # deg/s^2
 TURN_TOL = 0.7               # deg: a gyro turn ends within this of the exact angle

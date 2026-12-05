@@ -151,7 +151,7 @@ const F = [   // id, label, default, robot ("" = both), group
   ["rl", "Robot length", 150, "", "m"], ["axf", "Axle to robot front", 95, "", "m"], ["base", "Wheel to wheel", 110, "", "m"],
   ["wheel", "Wheel diameter", 56, "spike", "m"], ["fofs", "Front sensor ahead of axle", 70, "", "m"], ["sofs", "Side sensor out from centre", 55, "", "m"], ["dofs", "Diagonal sensor out from centre", 35, "pro", "m"],
   ["vmax", "Top speed at PWM 255 (mm/s)", 600, "pro", "s"], ["spd", "Drive PWM", 150, "pro", "s"], ["tspd", "Turn PWM", 130, "pro", "s"],
-  ["vs", "Drive speed (mm/s)", 250, "spike", "s"], ["vt", "Gyro turn rate (°/s)", 450, "spike", "s"], ["ta", "Turn acceleration (°/s²)", 3000, "spike", "s"],
+  ["vs", "Drive speed (mm/s)", 450, "spike", "s"], ["vt", "Gyro turn rate (°/s)", 450, "spike", "s"], ["ta", "Turn acceleration (°/s²)", 3000, "spike", "s"],
   ["msc", "ms per cell", 700, "pro", "c"], ["ms90", "ms per 90° turn", 300, "pro", "c"], ["wall", "Wall if closer than (cm)", 18, "", "c"],
   ["fstop", "Front stop (cm)", 4.9, "", "c"], ["side", "Side when centred (cm)", 6.4, "", "c"], ["diag22", "22.5° sensor when centred (cm)", 27, "pro", "c"], ["diag45", "45° sensor when centred (cm)", 12, "pro", "c"], ["kp", "Steering KP", 6, "pro", "c"],
   ["kps", "Steering KP", 1.5, "spike", "c"], ["kd", "Steering KD", 3, "pro", "c"], ["trim", "Trim (+ if it drifts left)", 0, "pro", "c"],
@@ -709,7 +709,8 @@ function restore() {
   for (const k of ["snap", "autofit", "hasL", "hasR", "hasFL22", "hasFR22", "hasFL45", "hasFR45", "hasCam"]) if (typeof o[k] === "boolean") $(k).checked = o[k];
   if (o.hpow) $("hpow").value = o.hpow;
   for (const f of F) if (o.f && o.f[f[0]] !== undefined) $(f[0]).value = o.f[f[0]];
-  if (o.f && String(o.f.vt) === "180") $("vt").value = 450;   // old slow default -> fast gyro turns
+  if (o.f && String(o.f.vt) === "180") $("vt").value = 450;   // old slow defaults -> fast
+  if (o.f && String(o.f.vs) === "250") $("vs").value = 450;   // old slow default -> fast gyro turns
   S.manualCal = !!o.manualCal;
   grid(o.maze.C, o.maze.R); S.V = o.maze.V; S.Hz = o.maze.Hz; S.goals = new Set(o.maze.goals); S.start = o.maze.start; S.pose = o.maze.pose || null;
   $("cols").value = S.C; $("rows").value = S.R;
