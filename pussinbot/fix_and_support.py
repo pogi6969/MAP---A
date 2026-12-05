@@ -1,4 +1,4 @@
-"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only flat undersides > 70 deg, 12 mm pitch) for the Bambu A1."""
+"""Fuse the 6 loose shells, flatten the bottom at z=0, add light built-in line supports (single lines, 0.25 mm gap, only flat undersides > 70 deg, 24 mm pitch, 4 mm feet on the bed) for the Bambu A1."""
 import sys, numpy as np, trimesh
 from manifold3d import Manifold, Mesh
 src, out_fixed, out_sup = sys.argv[1:4]
@@ -15,7 +15,8 @@ print('parts after fix', len(U.decompose()), 'vol', round(U.volume(), 1))
 def tm(x):
     me = x.to_mesh(); return trimesh.Trimesh(np.asarray(me.vert_properties)[:, :3], np.asarray(me.tri_verts), process=False)
 F = tm(U); F.export(out_fixed)
-GAP, W, SY, SX, STEP = 0.25, 0.5, 12.0, 40.0, 0.5                                      # z gap, single-line width, line pitch y, cross pitch x, sample step                                         # z gap, line width, line pitch y, cross pitch x, sample step
+GAP, W, SY, SX, STEP = 0.25, 0.5, 24.0, 45.0, 0.5                                      # z gap, single-line width, line pitch y, cross pitch x, sample step
+FOOT_W, FOOT_H = 4.0, 0.5                                                                # wide foot on the bed so every support line sticks
 lo, hi = F.bounds
 TR = F.triangles; NZ = F.face_normals[:, 2]
 def hits(px, py):                                                                         # vertical ray: z of hits and normal z
@@ -47,9 +48,11 @@ boxes = []
 for y in np.arange(lo[1] + 1, hi[1], SY):                                                 # main lines along x
     xs = np.arange(lo[0], hi[0], STEP); c = columns(np.c_[xs, np.full_like(xs, y)])
     boxes += [Manifold.cube([STEP + 0.05, W, z1 - z0]).translate([x - STEP / 2, y - W / 2, z0]) for x, _, z0, z1 in c]
+    boxes += [Manifold.cube([STEP + 0.05, FOOT_W, FOOT_H]).translate([x - STEP / 2, y - FOOT_W / 2, 0]) for x, _, z0, z1 in c if z0 == 0]
 for x in np.arange(lo[0] + 2, hi[0], SX):                                                 # cross lines along y (stiffness)
     ys = np.arange(lo[1], hi[1], STEP); c = columns(np.c_[np.full_like(ys, x), ys])
     boxes += [Manifold.cube([W, STEP + 0.05, z1 - z0]).translate([x - W / 2, y - STEP / 2, z0]) for _, y, z0, z1 in c]
+    boxes += [Manifold.cube([FOOT_W, STEP + 0.05, FOOT_H]).translate([x - FOOT_W / 2, y - STEP / 2, 0]) for _, y, z0, z1 in c if z0 == 0]
 S = Manifold.batch_boolean(boxes, __import__('manifold3d').OpType.Add) if boxes else Manifold()
 K = U
 for d in ((0.6, 0, 0), (-0.6, 0, 0), (0, 0.6, 0), (0, -0.6, 0), (0, 0, GAP), (0, 0, -GAP)): K = K + U.translate(list(d))
