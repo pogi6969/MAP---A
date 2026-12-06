@@ -11,12 +11,12 @@ from pybricks.tools import wait, StopWatch
 LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
 FRONT_SONAR = Port.C
 WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
-MOVE_SPEED = 255             # mm/s on the straights
-APPROACH_SPEED = 90          # mm/s just before the wall (exact stop)
+MOVE_SPEED = 455             # mm/s on the straights (155 rpm on 56 mm wheels)
+APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
 TURN_RATE = 240              # deg/s turning speed
 TURN_ACCEL = 1200            # deg/s^2
-SLOW_MM = 350                # start slowing down this far from the wall
-STOP_MM = 120                # stop and turn at this front distance
+SLOW_MM = 200                # start slowing down this far from the wall
+STOP_MM = 90                 # stop and turn at this front distance
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 3.0            # deg/s of steering per degree off the heading
 KD_STRAIGHT = 1.0
