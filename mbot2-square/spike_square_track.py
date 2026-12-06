@@ -1,0 +1,157 @@
+# SPIKE Prime (Pybricks) - square track: drive straight, front ultrasonic sees a wall -> exact 90 deg RIGHT turn, repeat forever.
+#   LEFT button = start the square loop     RIGHT button = stop (while running) / turn test (while idle)
+#   Gyro: straights hold the heading, turns go to absolute headings (90, 180, 270, 360 ...) so errors never add up.
+from pybricks.hubs import PrimeHub
+from pybricks.pupdevices import Motor, UltrasonicSensor
+from pybricks.parameters import Port, Direction, Button, Color
+from pybricks.robotics import DriveBase
+from pybricks.tools import wait, StopWatch
+
+# ---------------- settings ----------------
+LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
+FRONT_SONAR = Port.C
+WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
+MOVE_SPEED = 255             # mm/s on the straights
+APPROACH_SPEED = 90          # mm/s just before the wall (exact stop)
+TURN_RATE = 240              # deg/s turning speed
+TURN_ACCEL = 1200            # deg/s^2
+SLOW_MM = 350                # start slowing down this far from the wall
+STOP_MM = 120                # stop and turn at this front distance
+STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
+KP_STRAIGHT = 3.0            # deg/s of steering per degree off the heading
+KD_STRAIGHT = 1.0
+MAX_STEER = 60               # deg/s
+TURN_TOL = 1.0               # deg: the turn is done within this of the target
+FIX_RATE = 40                # deg/s for the final gyro correction
+SETTLE_MS = 150              # stand still before and after a turn
+TURNS_PER_LAP = 4
+
+hub = PrimeHub()
+left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
+right = Motor(RIGHT_MOTOR)
+robot = DriveBase(left, right, WHEEL, AXLE)
+robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
+try:
+    robot.use_gyro(True)
+except AttributeError:
+    pass
+front = UltrasonicSensor(FRONT_SONAR)
+
+
+def wrap(a):
+    while a > 180:
+        a -= 360
+    while a < -180:
+        a += 360
+    return a
+
+
+def front_mm():
+    v = []
+    for _ in range(3):
+        d = front.distance()
+        v.append(2000 if d <= 0 else d)          # no echo = nothing in front
+    v.sort()
+    return v[1]                                  # median of 3
+
+
+def stop(ms=SETTLE_MS):
+    robot.stop()
+    wait(ms)
+
+
+def turn_to(target):
+    """fast gyro turn to an absolute heading, then the gyro fixes what is left"""
+    e = target - hub.imu.heading()
+    if abs(e) > TURN_TOL:
+        robot.turn(e)
+    for _ in range(4):
+        wait(60)
+        e = target - hub.imu.heading()
+        if abs(e) <= TURN_TOL:
+            break
+        robot.settings(turn_rate=FIX_RATE)
+        robot.turn(e)
+        robot.settings(turn_rate=TURN_RATE)
+    stop()
+
+
+def drive_to_wall(target):
+    """straight on the gyro heading until the wall is at STOP_MM. False = RIGHT button pressed"""
+    hits, last_err = 0, 0
+    while True:
+        if Button.RIGHT in hub.buttons.pressed():
+            robot.stop()
+            return False
+        d = front_mm()
+        if d <= STOP_MM:
+            hits += 1
+            if hits >= STOP_HITS:
+                stop()
+                return True
+        else:
+            hits = 0
+        err = target - hub.imu.heading()          # + = pointing left of the line -> steer right
+        steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * (err - last_err)))
+        last_err = err
+        if d < SLOW_MM:                           # slow down towards the wall: exact stop distance
+            speed = APPROACH_SPEED + (MOVE_SPEED - APPROACH_SPEED) * max(0, d - STOP_MM) / (SLOW_MM - STOP_MM)
+        else:
+            speed = MOVE_SPEED
+        robot.drive(speed, steer)
+        wait(10)
+
+
+def wait_release():
+    while hub.buttons.pressed():
+        wait(20)
+    wait(100)
+
+
+def gyro_ready():
+    hub.light.on(Color.ORANGE)                    # keep still: the gyro calibrates
+    t = StopWatch()
+    try:
+        while not hub.imu.ready() and t.time() < 3000:
+            wait(10)
+    except AttributeError:
+        wait(1000)
+    wait(300)
+    hub.imu.reset_heading(0)
+
+
+def run_square():
+    gyro_ready()
+    hub.light.on(Color.GREEN)
+    turns = 0
+    while True:
+        if not drive_to_wall(turns * 90):
+            break
+        turns += 1
+        turn_to(turns * 90)                       # exact right turn to the next side
+        print("lap", turns // TURNS_PER_LAP, "turn", turns % TURNS_PER_LAP, "err", round(turns * 90 - hub.imu.heading(), 1))
+        if Button.RIGHT in hub.buttons.pressed():
+            break
+    stop(50)
+    hub.light.on(Color.BLUE)
+    wait_release()
+
+
+def turn_test():
+    gyro_ready()
+    turn_to(90)
+    print("90 ->", round(hub.imu.heading(), 1))
+    hub.light.on(Color.BLUE)
+
+
+hub.light.on(Color.BLUE)
+print("LEFT: run square   RIGHT: turn test")
+while True:
+    pressed = hub.buttons.pressed()
+    if Button.LEFT in pressed:
+        wait_release()
+        run_square()
+    elif Button.RIGHT in pressed:
+        wait_release()
+        turn_test()
+    wait(40)
