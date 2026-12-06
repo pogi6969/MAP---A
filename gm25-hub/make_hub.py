@@ -1,7 +1,6 @@
 """GM25-370 (CHR-GM25-BK370) cup wheel hub, sized from your measured hub.
 python3 make_hub.py ->
-  gm25_hub.stl         like yours: brass 3-hole flange coupler in the bottom, side hole to reach its grub screw
-  gm25_hub_direct.stl  no coupler: the D shaft goes straight into the hub, held by an M3 set screw
+  gm25_hub.stl  like yours: brass 3-hole flange coupler in the bottom, side hole to reach its grub screw
 Print bottom flange down, no supports. All shaft / gearbox fits are loose (wiggle room)."""
 import numpy as np, trimesh, manifold3d as m3
 
@@ -26,13 +25,8 @@ SCREW_PILOT = 2.5                # M3 self-tapping pilot
 
 # ---------------- wiggle room ----------------
 GB_CLR = 0.5                     # per side around the gearbox
-SHAFT_CLR = 0.4                  # on the shaft diameter and the flat (direct hub)
 COUPLER_CLR = 0.3                # per side around the coupler flange and collar
 
-# ---------------- direct hub ----------------
-BLOCK = 13.0                     # solid around the shaft
-SET_Z = 7.0                      # M3 set screw height
-NUT_AF, NUT_T = 5.5, 2.4         # M3 nut trap (opens at the bottom face)
 SEG = 160
 
 
@@ -67,22 +61,7 @@ def coupler_hub():
     return h
 
 
-def direct_hub():
-    h = outer()
-    h -= cyl(GB_D + 2 * GB_CLR, L, BLOCK)                                    # cup over the gearbox
-    h -= cyl(BOSS_D + 1.5, 3, BLOCK - 3)                                     # boss recess
-    d, flat = SHAFT_D + SHAFT_CLR, SHAFT_FLAT + SHAFT_CLR
-    shaft = cyl(d, L + 2, -1, 64) - m3.Manifold.cube([d, d, L + 4]).translate([flat - d / 2, -d / 2, -2])
-    h -= shaft                                                               # loose D bore, through
-    h -= radial(3.2, SET_Z, BODY_D)                                          # M3 set screw
-    h -= radial(ACCESS_D, SET_Z, BODY_D).translate([BODY_D / 2 - 2.0, 0, 0]) # wide mouth like yours
-    w = NUT_AF + 0.4
-    nx = (d / 2 + BODY_D / 2) / 2 - 2.0
-    h -= m3.Manifold.cube([NUT_T + 0.3, w, SET_Z + w / 2 + 1]).translate([nx, -w / 2, -1])
-    return h
-
-
-for name, part in (("gm25_hub.stl", coupler_hub()), ("gm25_hub_direct.stl", direct_hub())):
+for name, part in (("gm25_hub.stl", coupler_hub()),):
     o = part.to_mesh()
     mesh = trimesh.Trimesh(o.vert_properties[:, :3], o.tri_verts)
     mesh.export(__file__.replace("make_hub.py", name))
