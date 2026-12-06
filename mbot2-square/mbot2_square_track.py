@@ -8,10 +8,10 @@ import time
 
 # ---------------- settings ----------------
 RIGHT_TURN_SIGN = 1        # robot turns LEFT at walls? set -1
-MOVE_SPEED = 60            # rpm on the straights
-APPROACH_SPEED = 22        # rpm just before the wall (exact stop)
-SLOW_CM = 35               # start slowing down this far from the wall
-STOP_CM = 12               # stop and turn at this front distance (cm)
+MOVE_SPEED = 155           # rpm on the straights
+APPROACH_SPEED = 100       # rpm just before the wall (exact stop)
+SLOW_CM = 20               # start slowing down this far from the wall
+STOP_CM = 9                # stop and turn at this front distance (cm)
 STOP_HITS = 2              # readings in a row below STOP_CM before it turns (ignores noise)
 KP_STRAIGHT = 2.2          # rpm of steering per degree off the heading
 KD_STRAIGHT = 0.8
