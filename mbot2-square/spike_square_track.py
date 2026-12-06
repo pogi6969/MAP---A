@@ -21,10 +21,11 @@ CAMERA_PORT = Port.F          # HuskyLens: powered on only, not used. None = off
 CAMERA_POWER = 2              # hub cable pin 2 powers the camera (1 = pin 1)
 WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
 MOVE_SPEED = 0               # mm/s on the straights. 0 = the motors' maximum speed
-APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
+APPROACH_SPEED = 400         # mm/s just before the wall
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
 TURN_ACCEL = 8000            # deg/s^2
-SLOW_MM = 450                # start slowing down this far from the wall
+STRAIGHT_ACCEL = 5000        # mm/s^2: hard launch and hard braking on the straights
+SLOW_MM = 300                # start slowing down this far from the wall
 STOP_MM = 90                 # stop and turn at this front distance (9 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 2.0            # deg/s of steering per degree off the heading (gentle: no swerving)
@@ -37,8 +38,8 @@ AVOID = 0.4                  # degrees of heading away from the wall per mm insi
 MAX_AVOID_DEG = 8           # never angle more than this away from the straight line
 AVOID_SPEED = 0.7            # drive at this part of the speed while steering away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
-FIX_RATE = 150                # deg/s for the final gyro correction
-SETTLE_MS = 50              # stand still before and after a turn
+FIX_RATE = 200                # deg/s for the final gyro correction
+SETTLE_MS = 20              # stand still before and after a turn
 TURNS_PER_LAP = 4
 
 hub = PrimeHub()
@@ -51,10 +52,10 @@ if not TURN_RATE:                                 # fastest turn: both wheels at
     TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE))
 print("forward speed", MOVE_SPEED, "mm/s  turn rate", TURN_RATE, "deg/s")
 try:
-    robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
+    robot.settings(straight_speed=MOVE_SPEED, straight_acceleration=STRAIGHT_ACCEL, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
 except ValueError:                                # faster than the motors allow: use their limit
     MOVE_SPEED, TURN_RATE = int(MOVE_SPEED * 0.9), int(TURN_RATE * 0.9)
-    robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
+    robot.settings(straight_speed=MOVE_SPEED, straight_acceleration=STRAIGHT_ACCEL, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
 try:
     robot.use_gyro(True)
 except AttributeError:
@@ -105,7 +106,7 @@ def turn_to(target):
     if abs(e) > TURN_TOL:
         robot.turn(e)
     for _ in range(4):
-        wait(60)
+        wait(25)
         e = target - hub.imu.heading()
         if abs(e) <= TURN_TOL:
             break
