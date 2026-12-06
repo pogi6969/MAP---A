@@ -1,4 +1,5 @@
-# SPIKE Prime (Pybricks) - square track: drive straight, front ultrasonic sees a wall -> exact 90 deg RIGHT turn, repeat forever.
+# SPIKE Prime (Pybricks) - square track: drive straight on the gyro, front ultrasonic sees a wall -> exact 90 deg RIGHT turn, repeat forever.
+#   Left / right ultrasonic sensors: a side wall that gets too close is avoided (steers away, then the gyro straightens again).
 #   LEFT button = start the square loop     RIGHT button = stop (while running) / turn test (while idle)
 #   Gyro: straights hold the heading, turns go to absolute headings (90, 180, 270, 360 ...) so errors never add up.
 from pybricks.hubs import PrimeHub
@@ -10,6 +11,8 @@ from pybricks.tools import wait, StopWatch
 # ---------------- settings ----------------
 LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
 FRONT_SONAR = Port.C
+LEFT_SONAR = Port.D           # None = no left sensor
+RIGHT_SONAR = Port.A          # None = no right sensor
 WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
 MOVE_SPEED = 455             # mm/s on the straights (155 rpm on 56 mm wheels)
 APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
@@ -21,6 +24,9 @@ STOP_HITS = 2                # readings in a row below STOP_MM before it turns (
 KP_STRAIGHT = 3.0            # deg/s of steering per degree off the heading
 KD_STRAIGHT = 1.0
 MAX_STEER = 60               # deg/s
+SIDE_MIN_MM = 70             # side wall closer than this = too close -> steer away
+AVOID = 2.5                  # deg/s of steering per mm inside SIDE_MIN_MM
+AVOID_SPEED = 0.7            # drive at this part of the speed while steering away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
 FIX_RATE = 40                # deg/s for the final gyro correction
 SETTLE_MS = 150              # stand still before and after a turn
@@ -36,6 +42,8 @@ try:
 except AttributeError:
     pass
 front = UltrasonicSensor(FRONT_SONAR)
+lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
+rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
 
 
 def wrap(a):
@@ -53,6 +61,13 @@ def front_mm():
         v.append(2000 if d <= 0 else d)          # no echo = nothing in front
     v.sort()
     return v[1]                                  # median of 3
+
+
+def side_mm(s):
+    if s is None:
+        return 2000
+    d = s.distance()
+    return 2000 if d <= 0 else d
 
 
 def stop(ms=SETTLE_MS):
@@ -94,10 +109,19 @@ def drive_to_wall(target):
         err = target - hub.imu.heading()          # + = pointing left of the line -> steer right
         steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * (err - last_err)))
         last_err = err
+        lv, rv = side_mm(lsonar), side_mm(rsonar)
+        push = 0
+        if lv < SIDE_MIN_MM:                      # left wall too close -> steer right
+            push += AVOID * (SIDE_MIN_MM - lv)
+        if rv < SIDE_MIN_MM:                      # right wall too close -> steer left
+            push -= AVOID * (SIDE_MIN_MM - rv)
+        steer = max(-MAX_STEER, min(MAX_STEER, steer + push))
         if d < SLOW_MM:                           # slow down towards the wall: exact stop distance
             speed = APPROACH_SPEED + (MOVE_SPEED - APPROACH_SPEED) * max(0, d - STOP_MM) / (SLOW_MM - STOP_MM)
         else:
             speed = MOVE_SPEED
+        if push:
+            speed *= AVOID_SPEED
         robot.drive(speed, steer)
         wait(10)
 
