@@ -4,7 +4,7 @@
 #  RUN_MODE 0 = drive the shortest path from your maze picture (walls checked on the way)
 #  RUN_MODE 1 = search with flood fill, back to start, then speed run (the map stays in the hub)
 #  Ultrasonic sensors: front, left, right. A missing side sensor is replaced by turning and looking.
-#  HuskyLens: port F, power cable pin 2
+#  HuskyLens: port F, power cable pin 2 - powered on only, NOT used for walls (ultrasonic only)
 #  code.pybricks.com -> paste -> Run. Press Y if Pybricks asks about port power.
 #  When it is done: put the robot on the start, RIGHT button = run again, CENTER button = end.
 # ================================================================
@@ -60,6 +60,7 @@ TOO_CLOSE = 25                  # mm closer than centred = about to scrape a sid
 AVOID = 3.0                     # deg/s extra steering per mm inside TOO_CLOSE (pushes off the wall)
 MAX_STEER = 90                  # deg/s
 V_MIN = 120                     # mm/s at the end of the braking curve
+USE_CAMERA_WALLS = False        # False = walls from the ultrasonic sensors only (HuskyLens stays powered on)
 WALL_ID = 1                     # HuskyLens Color Recognition: learn ONLY ID 1 = the wall colour (no other IDs)
 WALL_H = 60                     # wall-colour block this tall (px) across the middle = wall at the end of this cell
 
@@ -186,7 +187,7 @@ cam = NoCamera()
 if CAMERA_PORT and UARTDevice:
     cam = HuskyLens(CAMERA_PORT, 9600, CAMERA_POWER)
     print("HuskyLens", "OK at %d baud" % cam.baud if cam.ok else "not answering - running without it")
-    if cam.ok:
+    if cam.ok and USE_CAMERA_WALLS:
         cam.color_mode()
 
 DR, DC = (-1, 0, 1, 0), (0, 1, 0, -1)
@@ -380,7 +381,7 @@ def best_dir():
 
 
 def camera_check():
-    if not cam.ok:
+    if not USE_CAMERA_WALLS or not cam.ok:
         return
     b = cam.blocks()
     for (i, x, y, w, hh) in (b or []):
