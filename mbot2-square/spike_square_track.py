@@ -23,21 +23,21 @@ WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
 MOVE_SPEED = 0               # mm/s on the straights. 0 = the motors' maximum speed
 APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
-TURN_ACCEL = 6000            # deg/s^2
+TURN_ACCEL = 8000            # deg/s^2
 SLOW_MM = 450                # start slowing down this far from the wall
-STOP_MM = 110                # stop and turn at this front distance (11 cm)
+STOP_MM = 115                # stop and turn at this front distance (11.5 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 2.0            # deg/s of steering per degree off the heading (gentle: no swerving)
 MAX_STEER = 30               # deg/s
 DEADBAND = 0.5               # deg: smaller heading errors are ignored (no jitter)
 STEER_SMOOTH = 0.35          # 0..1 steering smoothing (lower = smoother)
 SIDE_SMOOTH = 0.4            # 0..1 side sensor smoothing
-SIDE_MIN_MM = 40             # side wall closer than 4 cm -> steer away
-AVOID = 0.6                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
+SIDE_MIN_MM = 60             # side wall closer than 6 cm -> steer away
+AVOID = 0.4                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
 MAX_AVOID_DEG = 8           # never angle more than this away from the straight line
 AVOID_SPEED = 0.7            # drive at this part of the speed while steering away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
-FIX_RATE = 120                # deg/s for the final gyro correction
+FIX_RATE = 150                # deg/s for the final gyro correction
 SETTLE_MS = 80              # stand still before and after a turn
 TURNS_PER_LAP = 4
 
@@ -48,7 +48,7 @@ robot = DriveBase(left, right, WHEEL, AXLE)
 if not MOVE_SPEED:                                # full motor speed: max deg/s of the motor -> mm/s of the wheel
     MOVE_SPEED = int(min(left.control.limits()[0], right.control.limits()[0]) * 3.14159 * WHEEL / 360)
 if not TURN_RATE:                                 # fastest turn: both wheels at full speed, opposite ways
-    TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE) * 0.8)
+    TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE) * 0.95)
 print("forward speed", MOVE_SPEED, "mm/s  turn rate", TURN_RATE, "deg/s")
 try:
     robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
