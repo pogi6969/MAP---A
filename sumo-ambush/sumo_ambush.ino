@@ -22,6 +22,8 @@ CytronMD motorL(PWM_DIR, 5, 4);   // Left motor:  PWM 5, DIR 4
 CytronMD motorR(PWM_DIR, 6, 7);   // Right motor: PWM 6, DIR 7
 
 // ==================== SETTINGS ====================
+const int  MOTOR_L_DIR = -1;         // -1 = left motor reversed (robot drove backward). One wheel wrong? set that one to 1
+const int  MOTOR_R_DIR = -1;         // -1 = right motor reversed
 const int  TEST_MODE = 0;            // 1 = print sensors only, motors off (needs DEBUG 1)
 const unsigned long START_MS = 0;    // wait after pin 3 wire pull (rules: 5000)
 const unsigned long D2_DELAY_MS = 3000; // wait after D2 wire pull
@@ -88,8 +90,10 @@ byte cntL = 0, cntF = 0, cntR = 0;         // consecutive-reading counters
 bool before(unsigned long now, unsigned long t) { return (long)(now - t) < 0; }   // millis() rollover safe
 
 void drive(int l, int r) {
-  motorL.setSpeed(constrain(l, -255, 255));
-  motorR.setSpeed(constrain(r, -255, 255));
+  l = constrain(l, -255, 255) * MOTOR_L_DIR;
+  r = constrain(r, -255, 255) * MOTOR_R_DIR;
+  motorL.setSpeed(l);
+  motorR.setSpeed(r);
 }
 void act(int l, int r, unsigned long ms) { drive(l, r); actUntil = millis() + ms; }
 
