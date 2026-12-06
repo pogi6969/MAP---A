@@ -19,12 +19,12 @@ APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
 TURN_RATE = 500              # deg/s turning speed
 TURN_ACCEL = 3500            # deg/s^2
 SLOW_MM = 380                # start slowing down this far from the wall
-STOP_MM = 110                # stop and turn at this front distance (11 cm)
+STOP_MM = 90                 # stop and turn at this front distance (9 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 2.0            # deg/s of steering per degree off the heading (gentle: no swerving)
 MAX_STEER = 30               # deg/s
-SIDE_MIN_MM = 50             # side wall closer than 5 cm -> steer away
-AVOID = 0.5                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
+SIDE_MIN_MM = 40             # side wall closer than 4 cm -> steer away
+AVOID = 0.6                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
 MAX_AVOID_DEG = 10           # never angle more than this away from the straight line
 AVOID_SPEED = 0.7            # drive at this part of the speed while steering away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
@@ -110,7 +110,7 @@ def drive_to_wall(target):
         else:
             hits = 0
         lv, rv = side_mm(lsonar), side_mm(rsonar)
-        push = 0                                  # wall closer than 5 cm: aim a few degrees away from it
+        push = 0                                  # wall closer than 4 cm: aim a few degrees away from it
         if lv < SIDE_MIN_MM:                      # left wall -> aim right
             push += AVOID * (SIDE_MIN_MM - lv)
         if rv < SIDE_MIN_MM:                      # right wall -> aim left
