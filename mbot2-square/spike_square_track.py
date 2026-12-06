@@ -7,12 +7,18 @@ from pybricks.pupdevices import Motor, UltrasonicSensor
 from pybricks.parameters import Port, Direction, Button, Color
 from pybricks.robotics import DriveBase
 from pybricks.tools import wait, StopWatch
+try:
+    from pybricks.iodevices import UARTDevice
+except ImportError:
+    UARTDevice = None
 
 # ---------------- settings ----------------
 LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
 FRONT_SONAR = Port.C
 LEFT_SONAR = Port.D           # None = no left sensor
 RIGHT_SONAR = Port.A          # None = no right sensor
+CAMERA_PORT = Port.F          # HuskyLens: powered on only, not used. None = off
+CAMERA_POWER = 2              # hub cable pin 2 powers the camera (1 = pin 1)
 WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
 MOVE_SPEED = 0               # mm/s on the straights. 0 = the motors' maximum speed
 APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
@@ -54,6 +60,12 @@ try:
 except AttributeError:
     pass
 front = UltrasonicSensor(FRONT_SONAR)
+camera = None
+if CAMERA_PORT and UARTDevice:                    # HuskyLens on: power only, no functions
+    try:
+        camera = UARTDevice(CAMERA_PORT, 9600, power_pin=CAMERA_POWER)
+    except Exception as e:
+        print("HuskyLens power:", e)
 lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
 rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
 
