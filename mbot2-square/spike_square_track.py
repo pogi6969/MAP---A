@@ -21,11 +21,11 @@ TURN_ACCEL = 1200            # deg/s^2
 SLOW_MM = 200                # start slowing down this far from the wall
 STOP_MM = 90                 # stop and turn at this front distance
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
-KP_STRAIGHT = 3.0            # deg/s of steering per degree off the heading
-KD_STRAIGHT = 1.0
-MAX_STEER = 60               # deg/s
-SIDE_MIN_MM = 70             # side wall closer than this = too close -> steer away
-AVOID = 2.5                  # deg/s of steering per mm inside SIDE_MIN_MM
+KP_STRAIGHT = 2.0            # deg/s of steering per degree off the heading (gentle: no swerving)
+MAX_STEER = 30               # deg/s
+SIDE_MIN_MM = 100            # side wall closer than 10 cm -> steer away
+AVOID = 0.4                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
+MAX_AVOID_DEG = 10           # never angle more than this away from the straight line
 AVOID_SPEED = 0.7            # drive at this part of the speed while steering away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
 FIX_RATE = 40                # deg/s for the final gyro correction
@@ -93,7 +93,7 @@ def turn_to(target):
 
 def drive_to_wall(target):
     """straight on the gyro heading until the wall is at STOP_MM. False = RIGHT button pressed"""
-    hits, last_err = 0, 0
+    hits = 0
     while True:
         if Button.RIGHT in hub.buttons.pressed():
             robot.stop()
@@ -106,16 +106,15 @@ def drive_to_wall(target):
                 return True
         else:
             hits = 0
-        err = target - hub.imu.heading()          # + = pointing left of the line -> steer right
-        steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * (err - last_err)))
-        last_err = err
         lv, rv = side_mm(lsonar), side_mm(rsonar)
-        push = 0
-        if lv < SIDE_MIN_MM:                      # left wall too close -> steer right
+        push = 0                                  # wall closer than 10 cm: aim a few degrees away from it
+        if lv < SIDE_MIN_MM:                      # left wall -> aim right
             push += AVOID * (SIDE_MIN_MM - lv)
-        if rv < SIDE_MIN_MM:                      # right wall too close -> steer left
+        if rv < SIDE_MIN_MM:                      # right wall -> aim left
             push -= AVOID * (SIDE_MIN_MM - rv)
-        steer = max(-MAX_STEER, min(MAX_STEER, steer + push))
+        push = max(-MAX_AVOID_DEG, min(MAX_AVOID_DEG, push))
+        err = target + push - hub.imu.heading()   # gyro holds the straight line (+ the small avoid angle)
+        steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err))
         if d < SLOW_MM:                           # slow down towards the wall: exact stop distance
             speed = APPROACH_SPEED + (MOVE_SPEED - APPROACH_SPEED) * max(0, d - STOP_MM) / (SLOW_MM - STOP_MM)
         else:
