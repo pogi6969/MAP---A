@@ -4,7 +4,6 @@
 #  RUN_MODE 0 = drive the shortest path from your maze picture (walls checked on the way)
 #  RUN_MODE 1 = search with flood fill, back to start, then speed run (the map stays in the hub)
 #  Ultrasonic sensors: front, left, right. A missing side sensor is replaced by turning and looking.
-#  HuskyLens: port F, power cable pin 2 - powered on only, NOT used for walls (ultrasonic only)
 #  code.pybricks.com -> paste -> Run. Press Y if Pybricks asks about port power.
 #  When it is done: put the robot on the start, RIGHT button = run again, CENTER button = end.
 # ================================================================
@@ -13,18 +12,12 @@ from pybricks.pupdevices import Motor, UltrasonicSensor
 from pybricks.parameters import Port, Direction, Button, Color, Axis
 from pybricks.robotics import DriveBase
 from pybricks.tools import wait, StopWatch
-try:
-    from pybricks.iodevices import UARTDevice
-except ImportError:
-    UARTDevice = None
 
 # ---------------- ports ----------------
 LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
 FRONT_SONAR = Port.C
 LEFT_SONAR = Port.D             # None = no left sensor
 RIGHT_SONAR = Port.A            # None = no right sensor
-CAMERA_PORT = Port.F            # None = no HuskyLens
-CAMERA_POWER = 2         # 2 = hub cable pin 2 (LM2596 board), 1 = pin 1, 0 = own battery
 
 # ---------------- maze (from the app) ----------------
 ROWS, COLS = 6, 6
@@ -45,11 +38,11 @@ RUN_MODE = 1             # 0 = drive the app path, 1 = flood-fill search
 CALIBRATE = False               # True = only print the sensor readings
 CELL = 287                 # mm, cell centre to cell centre
 WHEEL, AXLE = 56, 110   # wheel diameter, wheel to wheel (mm)
-SPEED, TURN_RATE = 450, 450   # mm/s, deg/s (fast gyro turns)
-TURN_ACCEL = 3000             # deg/s^2: how hard a turn starts and brakes
-STRAIGHT_ACCEL = 2500           # mm/s^2: fast start and braking on straights
+SPEED, TURN_RATE = 650, 650   # mm/s, deg/s (fast gyro turns)
+TURN_ACCEL = 5000             # deg/s^2: how hard a turn starts and brakes
+STRAIGHT_ACCEL = 3500           # mm/s^2: fast start and braking on straights
 TURN_TOL = 0.7                  # deg: a gyro turn ends within this of the exact maze direction
-FIX_RATE = 150                  # deg/s: gyro correction after a fast turn
+FIX_RATE = 200                  # deg/s: gyro correction after a fast turn
 HUB_TOP, HUB_FRONT = Axis.Z, Axis.X   # hub flat, screen up (change if the hub is mounted another way)
 WALL_MM = 226            # reading below this = wall next to this cell
 FRONT_STOP_MM = 68     # front reading when the robot is in the cell centre
@@ -59,10 +52,7 @@ KH = 2.5                        # deg/s of steering per degree off the gyro head
 TOO_CLOSE = 25                  # mm closer than centred = about to scrape a side wall
 AVOID = 3.0                     # deg/s extra steering per mm inside TOO_CLOSE (pushes off the wall)
 MAX_STEER = 90                  # deg/s
-V_MIN = 120                     # mm/s at the end of the braking curve
-USE_CAMERA_WALLS = False        # False = walls from the ultrasonic sensors only (HuskyLens stays powered on)
-WALL_ID = 1                     # HuskyLens Color Recognition: learn ONLY ID 1 = the wall colour (no other IDs)
-WALL_H = 60                     # wall-colour block this tall (px) across the middle = wall at the end of this cell
+V_MIN = 160                     # mm/s at the end of the braking curve
 
 hub = PrimeHub(top_side=HUB_TOP, front_side=HUB_FRONT)
 hub.light.on(Color.ORANGE)                      # keep the robot still: the gyro calibrates
@@ -77,7 +67,7 @@ robot = DriveBase(Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE), Motor(RIGHT_MOT
 try:
     robot.settings(straight_speed=SPEED, straight_acceleration=STRAIGHT_ACCEL, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
 except ValueError:                              # faster than the motors can go: use their limit
-    robot.settings(straight_speed=min(SPEED, 400), straight_acceleration=2000, turn_rate=400, turn_acceleration=2500)
+    robot.settings(straight_speed=min(SPEED, 600), straight_acceleration=3000, turn_rate=600, turn_acceleration=4000)
 try:
     robot.use_gyro(True)                        # DriveBase turns and drives straight by the gyro
 except AttributeError:
@@ -86,109 +76,6 @@ front = UltrasonicSensor(FRONT_SONAR)
 lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
 rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
 
-
-class HuskyLens:
-    HEAD = b"\x55\xaa\x11"
-    BAUDS = (115200, 9600, 1000000)                            # every HuskyLens "UART Baudrate" setting
-
-    def __init__(self, port, baud, power_pin=0):
-        self.ok, self.baud = False, None
-        try:
-            self.uart = self._open(port, baud, power_pin)
-        except Exception as e:
-            print("HuskyLens port error:", e)
-            return
-        if power_pin:
-            print("power on pin", power_pin, "- HuskyLens screen should light up")
-            wait(2500)                                         # camera boots after the power comes on
-        order = [baud] + [b for b in self.BAUDS if b != baud]
-        for _ in range(6):                                     # camera needs about 3 s to start up
-            for b in order:
-                try:
-                    self.uart.set_baudrate(b)
-                except AttributeError:
-                    self.uart = self._open(port, b, power_pin)
-                if self.cmd(0x2C) == 0x2E:                     # knock -> OK
-                    self.ok, self.baud = True, b
-                    return
-            wait(400)
-
-    def _open(self, port, b, power_pin):
-        try:
-            return UARTDevice(port, b, timeout=50, power_pin=power_pin)    # Pybricks v4: power on pin 1 / 2
-        except TypeError:
-            if power_pin:
-                print("this Pybricks has no power_pin - update it to v4 so the hub can power the camera")
-            return UARTDevice(port, b, timeout=50)
-
-    def _send(self, cmd, data=b""):
-        f = self.HEAD + bytes([len(data), cmd]) + data
-        self.uart.clear()
-        self.uart.write(f + bytes([sum(f) & 0xFF]))
-
-    def _read(self, n, ms=40):
-        buf, t = b"", StopWatch()
-        while len(buf) < n and t.time() < ms:
-            w = self.uart.waiting()
-            if w:
-                buf += self.uart.read(min(w, n - len(buf)))
-            else:
-                wait(1)
-        return buf
-
-    def _frame(self):
-        t, h = StopWatch(), b""
-        while t.time() < 80:
-            b = self._read(1, 10)
-            if not b:
-                continue
-            h = (h + b)[-3:]
-            if h != self.HEAD:
-                continue
-            lc = self._read(2)
-            if len(lc) < 2:
-                return None
-            n, c = lc[0], lc[1]
-            rest = self._read(n + 1)
-            if len(rest) < n + 1 or (sum(self.HEAD) + n + c + sum(rest[:-1])) & 0xFF != rest[-1]:
-                return None
-            return c, rest[:-1]
-        return None
-
-    def cmd(self, c, data=b""):
-        self._send(c, data)
-        r = self._frame()
-        return r[0] if r else None
-
-    def color_mode(self):
-        return self.cmd(0x2D, bytes([4, 0])) == 0x2E              # 4 = Color Recognition
-
-    def blocks(self):
-        """[(id, x, y, w, h)] centre x / y and size in pixels, None = no answer"""
-        self._send(0x21)
-        r = self._frame()
-        if not r or r[0] != 0x29 or len(r[1]) < 2:
-            return None
-        out = []
-        for _ in range(r[1][0] | (r[1][1] << 8)):
-            f = self._frame()
-            if not f or len(f[1]) < 10:
-                break
-            v = [f[1][i] | (f[1][i + 1] << 8) for i in range(0, 10, 2)]
-            out.append((v[4], v[0], v[1], v[2], v[3]))
-        return out
-
-
-class NoCamera:
-    ok = False
-
-
-cam = NoCamera()
-if CAMERA_PORT and UARTDevice:
-    cam = HuskyLens(CAMERA_PORT, 9600, CAMERA_POWER)
-    print("HuskyLens", "OK at %d baud" % cam.baud if cam.ok else "not answering - running without it")
-    if cam.ok and USE_CAMERA_WALLS:
-        cam.color_mode()
 
 DR, DC = (-1, 0, 1, 0), (0, 1, 0, -1)
 walls = [[0] * COLS for _ in range(ROWS)]   # bit 0 N, 1 E, 2 S, 3 W
@@ -260,9 +147,9 @@ def forward_cells(n):
             e = rv - SIDE_MM
         push = (AVOID * (near - lv) if lv < near else 0) - (AVOID * (near - rv) if rv < near else 0)
         steer = KP * e - KH * heading_error() + push
-        v = max(V_MIN, min(SPEED, (2 * STRAIGHT_ACCEL * to_go) ** 0.5 * 0.8))
+        v = max(V_MIN, min(SPEED, (2 * STRAIGHT_ACCEL * to_go) ** 0.5 * 0.9))
         if push:
-            v = min(v, SPEED * 0.6)             # slow down while pushing off a wall
+            v = min(v, SPEED * 0.75)            # slow down while pushing off a wall
         robot.drive(v, max(-MAX_STEER, min(MAX_STEER, steer)))
         wait(5)
     robot.stop()
@@ -380,15 +267,6 @@ def best_dir():
     return best
 
 
-def camera_check():
-    if not USE_CAMERA_WALLS or not cam.ok:
-        return
-    b = cam.blocks()
-    for (i, x, y, w, hh) in (b or []):
-        if i == WALL_ID and hh >= WALL_H and abs(x - 160) < w / 2:
-            add_wall(r, c, h)                   # wall colour across the picture centre: wall ahead
-
-
 def sense():
     f = read(front)
     lv = read(lsonar) if lsonar else look(False)
@@ -399,7 +277,6 @@ def sense():
             add_wall(r, c, d)
         elif v > WALL_MM + 40:
             remove_wall(r, c, d)
-    camera_check()
     seen[r][c] = True
 
 
@@ -509,7 +386,7 @@ def main():
             explore(True)
             turn_to(START[2])
             save_map()
-            wait(1500)
+            wait(300)
         speed_run()
     robot.stop()
     hub.light.on(Color.GREEN)
@@ -531,4 +408,4 @@ while True:                                     # never ends by itself: CENTER b
         wait(20)
     while Button.RIGHT in hub.buttons.pressed():
         wait(20)
-    wait(500)
+    wait(300)
