@@ -1,0 +1,80 @@
+1
+00:00:00,400 --> 00:00:02,800
+Two in the morning, somewhere in Albay.
+
+2
+00:00:02,650 --> 00:00:08,150
+A father carries his daughter, who can barely breathe, to the hospital his phone says is nearest.
+
+3
+00:00:08,200 --> 00:00:09,950
+It has no free bed.
+
+4
+00:00:10,200 --> 00:00:17,000
+Worldwide, 4.6 billion people lack essential health services, and nearly four in ten city dwellers lack convenient public transport.
+
+5
+00:00:16,850 --> 00:00:21,150
+In the Philippines, Metro Manila has had open route data since 2013.
+
+6
+00:00:20,950 --> 00:00:22,200
+Albay never has.
+
+7
+00:00:22,050 --> 00:00:28,550
+Here, 1.37 million people ride routes no computer can read and pay fares no one has mapped.
+
+8
+00:00:28,400 --> 00:00:33,350
+And when they need a hospital, nobody can see which one has a free bed.
+
+9
+00:00:34,900 --> 00:00:37,370
+Start with one trip, from point A to point B.
+
+10
+00:00:37,420 --> 00:00:41,200
+Which jeepney do you ride, when do you arrive, and what do you pay?
+
+11
+00:00:41,280 --> 00:00:46,480
+In Albay, no machine-readable record of routes, stops, or fares can tell you.
+
+12
+00:00:46,680 --> 00:00:48,160
+Our timetable model can.
+
+13
+00:00:49,360 --> 00:00:50,460
+Zoom out.
+
+14
+00:00:50,660 --> 00:00:56,610
+The same model counts the schools, markets, and hospitals a person can reach in thirty minutes, and who is left out.
+
+15
+00:00:56,810 --> 00:00:57,910
+Now, an emergency.
+
+16
+00:00:57,910 --> 00:01:01,560
+The nearest hospital may be full, or lack the right level of care.
+
+17
+00:01:01,710 --> 00:01:05,600
+Maps show where hospitals are, not free beds or what a family can afford.
+
+18
+00:01:05,600 --> 00:01:08,630
+Our hospital mode collects free-bed reports by e-mail,
+
+19
+00:01:08,630 --> 00:01:13,250
+and sends the ambulance to the nearest hospital that can take the patient.
+
+20
+00:01:13,250 --> 00:01:16,200
+In an emergency, payment never delays the route.
+
