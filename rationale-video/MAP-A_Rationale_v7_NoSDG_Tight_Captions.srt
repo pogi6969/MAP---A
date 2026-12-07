@@ -1,0 +1,48 @@
+1
+00:00:00,400 --> 00:00:02,870
+Start with one trip, from point A to point B.
+
+2
+00:00:02,920 --> 00:00:06,700
+Which jeepney do you ride, when do you arrive, and what do you pay?
+
+3
+00:00:06,780 --> 00:00:11,980
+In Albay, no machine-readable record of routes, stops, or fares can tell you.
+
+4
+00:00:12,180 --> 00:00:13,660
+Our timetable model can.
+
+5
+00:00:14,860 --> 00:00:15,960
+Zoom out.
+
+6
+00:00:16,160 --> 00:00:22,110
+The same model counts the schools, markets, and hospitals a person can reach in thirty minutes, and who is left out.
+
+7
+00:00:22,310 --> 00:00:23,410
+Now, an emergency.
+
+8
+00:00:23,410 --> 00:00:27,060
+The nearest hospital may be full, or lack the right level of care.
+
+9
+00:00:27,210 --> 00:00:31,100
+Maps show where hospitals are, not free beds or what a family can afford.
+
+10
+00:00:31,100 --> 00:00:34,130
+Our hospital mode collects free-bed reports by e-mail,
+
+11
+00:00:34,130 --> 00:00:38,750
+and sends the ambulance to the nearest hospital that can take the patient.
+
+12
+00:00:38,750 --> 00:00:41,700
+In an emergency, payment never delays the route.
+

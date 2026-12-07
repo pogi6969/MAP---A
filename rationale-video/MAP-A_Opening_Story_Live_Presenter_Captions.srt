@@ -1,0 +1,32 @@
+1
+00:00:00,400 --> 00:00:02,800
+Two in the morning, somewhere in Albay.
+
+2
+00:00:02,650 --> 00:00:08,150
+A father carries his daughter, who can barely breathe, to the hospital his phone says is nearest.
+
+3
+00:00:08,200 --> 00:00:09,950
+It has no free bed.
+
+4
+00:00:10,200 --> 00:00:17,000
+Worldwide, 4.6 billion people lack essential health services, and nearly four in ten city dwellers lack convenient public transport.
+
+5
+00:00:16,850 --> 00:00:21,150
+In the Philippines, Metro Manila has had open route data since 2013.
+
+6
+00:00:20,950 --> 00:00:22,200
+Albay never has.
+
+7
+00:00:22,050 --> 00:00:28,550
+Here, 1.37 million people ride routes no computer can read and pay fares no one has mapped.
+
+8
+00:00:28,400 --> 00:00:33,350
+And when they need a hospital, nobody can see which one has a free bed.
+
