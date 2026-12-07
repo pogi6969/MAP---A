@@ -1,6 +1,6 @@
-"""GM25-370 (CHR-GM25-BK370) cup wheel hub, sized from your measured hub. No coupler: the D shaft goes
-straight in (loose fit) and an M3 set screw + nut holds it.
-python3 make_hub.py -> gm25_hub.stl   (print bottom flange down, no supports)"""
+"""GM25-370 (CHR-GM25-BK370) cup wheel hub, sized from your measured hub. No coupler, no screw: the D shaft goes
+straight in with a little wiggle room for double sided tape.
+python3 make_hub.py -> gm25_hub.stl   (2 hubs in one file, print bottom flange down, no supports)"""
 import numpy as np, trimesh, manifold3d as m3
 
 # ---------------- measured hub (mm) ----------------
@@ -15,15 +15,13 @@ SHAFT_D, SHAFT_FLAT = 4.0, 3.5   # D shaft: diameter / across the flat
 BOSS_D, BOSS_H = 7.0, 2.5        # bearing boss on the gearbox face
 
 # ---------------- wiggle room ----------------
-SHAFT_CLR = 0.4                  # added to the shaft diameter and the flat -> 4.4 / 3.9 hole
+SHAFT_CLR = 0.3                  # added to the shaft diameter and the flat -> 4.3 / 3.8 hole (room for thin tape)
 GB_CLR = 0.5                     # per side around the gearbox
 
-# ---------------- shaft block / set screw ----------------
+# ---------------- shaft block ----------------
 BLOCK = 17.0                     # solid around the shaft; the gearbox face sits on it (gearbox sticks out ~2 mm like yours)
-SET_Z = 11.0                     # M3 set screw height (middle of the shaft)
-ACCESS_D = 6.0                   # wide mouth of the set screw hole (screwdriver / key)
-NUT_AF, NUT_T = 5.5, 2.4         # M3 nut trap (opens at the bottom face)
 SEG = 160
+COPIES, GAP = 2, 6.0             # hubs in the file, gap between them
 
 
 def mf(mesh):
@@ -32,10 +30,6 @@ def mf(mesh):
 
 def cyl(d, h, z0=0.0, n=SEG):
     return m3.Manifold.cylinder(h, d / 2, d / 2, n).translate([0, 0, z0])
-
-
-def radial(d, z, length):
-    return m3.Manifold.cylinder(length, d / 2, d / 2, 48).rotate([0, 90, 0]).translate([0, 0, z])
 
 
 rb, rt, r = BOT_FL_D / 2, TOP_FL_D / 2, BODY_D / 2
@@ -47,13 +41,13 @@ hub -= cyl(GB_D + 2 * GB_CLR, L, BLOCK)                                   # cup 
 hub -= cyl(BOSS_D + 1.5, BOSS_H + 0.5, BLOCK - BOSS_H - 0.5)              # boss recess
 d, flat = SHAFT_D + SHAFT_CLR, SHAFT_FLAT + SHAFT_CLR
 hub -= cyl(d, L + 2, -1, 64) - m3.Manifold.cube([d, d, L + 4]).translate([flat - d / 2, -d / 2, -2])   # loose D bore, through
-hub -= radial(3.2, SET_Z, r + 2)                                          # M3 set screw onto the flat
-hub -= radial(ACCESS_D, SET_Z, 3.0).translate([r - 2.0, 0, 0])            # wide mouth
-w = NUT_AF + 0.4
-nx = (flat - d / 2 + r) / 2 - 2.5                                         # nut trap between shaft and outside
-hub -= m3.Manifold.cube([NUT_T + 0.3, w, SET_Z + w / 2 + 1]).translate([nx, -w / 2, -1])
+step = BOT_FL_D + GAP                                                     # 2 in 1 file, side by side
+one = hub
+for k in range(1, COPIES):
+    hub = hub + one.translate([k * step, 0, 0])
+hub = hub.translate([-(COPIES - 1) * step / 2, 0, 0])
 
 o = hub.to_mesh()
 mesh = trimesh.Trimesh(o.vert_properties[:, :3], o.tri_verts)
 mesh.export(__file__.replace("make_hub.py", "gm25_hub.stl"))
-print("gm25_hub.stl watertight", mesh.is_watertight, "volume %.1f cm3" % (mesh.volume / 1000))
+print("gm25_hub.stl: %d hubs, watertight" % COPIES, mesh.is_watertight, "volume %.1f cm3" % (mesh.volume / 1000))
