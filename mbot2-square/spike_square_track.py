@@ -6,7 +6,7 @@
 #   controller is used only for the turns, so two controllers never fight), no deadband, no steering lag.
 from pybricks.hubs import PrimeHub
 from pybricks.pupdevices import Motor, UltrasonicSensor
-from pybricks.parameters import Port, Direction, Button, Color
+from pybricks.parameters import Port, Direction, Button, Color, Stop
 from pybricks.robotics import DriveBase
 from pybricks.tools import wait, StopWatch
 try:
@@ -27,7 +27,7 @@ APPROACH_SPEED = 320         # mm/s just before the wall
 BRAKE_ACCEL = 2500           # mm/s^2: full speed until the last moment, then brakes this hard for the wall
 BRAKE_LAG_MM = 60            # extra braking room for the sensor delay
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
-TURN_ACCEL = 8000            # deg/s^2
+TURN_ACCEL = 9000            # deg/s^2
 STOP_MM = 90                 # stop and turn at this front distance (9 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 5.0            # deg/s of steering per degree off the heading
@@ -64,6 +64,10 @@ except ValueError:                                # faster than the motors allow
 try:
     robot.use_gyro(True)                          # gyro turns
 except AttributeError:
+    pass
+try:
+    robot.heading_control.target_tolerances(position=TURN_TOL)   # a turn counts as done within TURN_TOL: no slow creep / hunting at the end
+except Exception:
     pass
 front = UltrasonicSensor(FRONT_SONAR)
 camera = None
@@ -112,16 +116,17 @@ def wheels(speed, steer):
 
 
 def turn_to(target):
-    """fast gyro turn to an absolute heading, then the gyro fixes what is left"""
+    """fast gyro turn to an absolute heading, then the gyro fixes what is left.
+    Ends with BRAKE (not HOLD): no jitter from the wheels hunting back and forth after the turn."""
     e = target - hub.imu.heading()
     if abs(e) > TURN_TOL:
-        robot.turn(e)
+        robot.turn(e, then=Stop.BRAKE)
     for _ in range(4):                            # no waiting: robot.turn() already ends standing still
         e = target - hub.imu.heading()
         if abs(e) <= TURN_TOL:
             break
         robot.settings(turn_rate=FIX_RATE)
-        robot.turn(e)
+        robot.turn(e, then=Stop.BRAKE)
         robot.settings(turn_rate=TURN_RATE)
     stop()
 
