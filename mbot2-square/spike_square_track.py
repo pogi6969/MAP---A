@@ -27,8 +27,8 @@ APPROACH_SPEED = 320         # mm/s just before the wall
 BRAKE_ACCEL = 2500           # mm/s^2: full speed until the last moment, then brakes this hard for the wall
 BRAKE_LAG_MM = 60            # extra braking room for the sensor delay
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
-TURN_ACCEL = 9000            # deg/s^2
-STOP_MM = 90                 # stop and turn at this front distance (9 cm)
+TURN_ACCEL = 8000            # deg/s^2
+STOP_MM = 70                 # stop and turn at this front distance (7 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 5.0            # deg/s of steering per degree off the heading
 KD_STRAIGHT = 0.08           # damping: steering against the turning speed (stops wobble)
@@ -43,6 +43,7 @@ TURN_TOL = 1.0               # deg: the turn is done within this of the target
 FIX_RATE = 250               # deg/s for the final gyro correction
 SETTLE_MS = 0                # no pause before / after a turn
 TURNS_PER_LAP = 4
+HEADROOM = 0.95              # wheels never asked for more than 95% of the motor top speed: steering always works
 
 hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
@@ -66,7 +67,7 @@ try:
 except AttributeError:
     pass
 try:
-    robot.heading_control.target_tolerances(position=TURN_TOL)   # a turn counts as done within TURN_TOL: no slow creep / hunting at the end
+    robot.heading_control.target_tolerances(position=TURN_TOL)   # a turn is done within TURN_TOL: no slow creep / hunting at the end
 except Exception:
     pass
 front = UltrasonicSensor(FRONT_SONAR)
@@ -89,11 +90,12 @@ def front_mm():
     return v[1]                                  # median of 3
 
 
-def side_mm(s):
+def side_mm(s, last=2000):
+    """side distance; a missing echo keeps the last value (a wall too close drops out -> no jerk to 2000)"""
     if s is None:
         return 2000
     d = s.distance()
-    return 2000 if d <= 0 else d
+    return last if d <= 0 else min(d, 400)
 
 
 def stop(ms=SETTLE_MS):
@@ -108,20 +110,20 @@ def wheels(speed, steer):
     at full speed both wheels are scaled down together, so the steering stays exact."""
     diff = steer * TURN_TO_MM
     l, r = (speed + diff) * MM_TO_DEG, (speed - diff) * MM_TO_DEG
-    m = max(abs(l), abs(r))
-    if m > MOTOR_MAX:
-        l, r = l * MOTOR_MAX / m, r * MOTOR_MAX / m
+    m, top = max(abs(l), abs(r)), MOTOR_MAX * HEADROOM
+    if m > top:
+        l, r = l * top / m, r * top / m
     left.run(l)
     right.run(r)
 
 
 def turn_to(target):
-    """fast gyro turn to an absolute heading, then the gyro fixes what is left.
-    Ends with BRAKE (not HOLD): no jitter from the wheels hunting back and forth after the turn."""
+    """fast gyro turn to an absolute heading, then the gyro fixes what is left. No pauses; ends with BRAKE
+    (not HOLD), so the wheels never hunt back and forth after the turn."""
     e = target - hub.imu.heading()
     if abs(e) > TURN_TOL:
         robot.turn(e, then=Stop.BRAKE)
-    for _ in range(4):                            # no waiting: robot.turn() already ends standing still
+    for _ in range(4):                            # robot.turn() already ends standing still: no waiting
         e = target - hub.imu.heading()
         if abs(e) <= TURN_TOL:
             break
@@ -151,8 +153,8 @@ def drive_to_wall(target):
                 return True
         else:
             hits = 0
-        ls += SIDE_SMOOTH * (side_mm(lsonar) - ls)    # smoothed side distances (one bad echo does not jerk it)
-        rs += SIDE_SMOOTH * (side_mm(rsonar) - rs)
+        ls += SIDE_SMOOTH * (side_mm(lsonar, ls) - ls)    # smoothed side distances (one bad echo does not jerk it)
+        rs += SIDE_SMOOTH * (side_mm(rsonar, rs) - rs)
         want = 0                                  # side wall too close: aim a few degrees away from it
         if ls < SIDE_MIN_MM:                      # left wall -> aim right
             want += AVOID * (SIDE_MIN_MM - ls)
@@ -163,14 +165,14 @@ def drive_to_wall(target):
         err = target + push - hub.imu.heading()   # + = pointing left of the line -> steer right
         t = clock.time()
         dt = max(1, t - last_t) / 1000
-        derr += 0.3 * ((err - last_err) / dt - derr)   # deg/s, filtered: the faster loop stays jitter free
+        derr += 0.3 * ((err - last_err) / dt - derr)   # deg/s, filtered: no derivative noise = no jitter
         last_err, last_t = err, t
         steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * derr))
         room = max(0, d - STOP_MM - BRAKE_LAG_MM)  # braking curve: full speed until the last moment
         speed = min(MOVE_SPEED, (APPROACH_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
         speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG    # eases off smoothly near a side wall
         wheels(speed, steer)
-        wait(2)
+        wait(3)
 
 
 def wait_release():
