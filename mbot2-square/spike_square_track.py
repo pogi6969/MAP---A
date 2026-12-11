@@ -3,8 +3,7 @@
 #   LEFT button = start the square loop     RIGHT button = stop (while running) / turn test (while idle)
 #   Gyro: straights hold the heading, turns go to absolute headings (90, 180, 270, 360 ...) so errors never add up.
 #   No jitter: the straights use ONE gyro controller that drives the two wheels directly (the DriveBase gyro
-#   controller is used only for the turns, so two controllers never fight), no deadband, no steering lag,
-#   no noisy derivative, side sensor dropouts ignored, steering headroom at full speed.
+#   controller is used only for the turns, so two controllers never fight), no deadband, no steering lag.
 from pybricks.hubs import PrimeHub
 from pybricks.pupdevices import Motor, UltrasonicSensor
 from pybricks.parameters import Port, Direction, Button, Color
@@ -28,35 +27,26 @@ APPROACH_SPEED = 320         # mm/s just before the wall
 BRAKE_ACCEL = 2500           # mm/s^2: full speed until the last moment, then brakes this hard for the wall
 BRAKE_LAG_MM = 60            # extra braking room for the sensor delay
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
-TURN_ACCEL = 8000            # deg/s^2 spin-up (capped to what the motors can do)
-TURN_DECEL = 3000            # deg/s^2 braking into the angle (capped to what the motors can do)
-MIN_TURN = 25                # deg/s at the very end of a turn: stops right on the angle
-TURN_LAG = 0.02              # s: brakes this much earlier for the gyro / motor delay
-MOTOR_ACCEL = 8000           # deg/s^2 motor acceleration limit (fast turns; also a quicker launch)
-STOP_MM = 70                 # stop and turn at this front distance (7 cm)
+TURN_ACCEL = 8000            # deg/s^2
+STOP_MM = 90                 # stop and turn at this front distance (9 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 5.0            # deg/s of steering per degree off the heading
-KD_STRAIGHT = 0.0            # 0 = pure P: already over-damped, and no noisy derivative = no jitter
-MAX_STEER = 80              # deg/s
+KD_STRAIGHT = 0.08           # damping: steering against the turning speed (stops wobble)
+MAX_STEER = 120              # deg/s
 SIDE_SMOOTH = 0.4            # 0..1 side sensor smoothing
 SIDE_MIN_MM = 50             # side wall closer than 5 cm -> aim away
 AVOID = 0.4                  # degrees of heading away from the wall per mm inside SIDE_MIN_MM
 MAX_AVOID_DEG = 8            # never angle more than this away from the straight line
 AVOID_RATE = 0.4             # deg per loop: the avoid angle changes gently (no jerk)
 AVOID_SPEED = 0.7            # drive at this part of the speed while aiming away from a side wall
-TURN_TOL = 0.5               # deg: the turn is done within this of the target
+TURN_TOL = 1.0               # deg: the turn is done within this of the target
+FIX_RATE = 250               # deg/s for the final gyro correction
 SETTLE_MS = 0                # no pause before / after a turn
 TURNS_PER_LAP = 4
-HEADROOM = 0.95              # wheels never asked for more than 95% of the motor top speed: steering always works
 
 hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
-for m in (left, right):                           # let the motors speed up / brake hard enough for fast turns
-    try:
-        m.control.limits(acceleration=MOTOR_ACCEL)
-    except Exception:
-        pass
 robot = DriveBase(left, right, WHEEL, AXLE)
 MOTOR_MAX = min(left.control.limits()[0], right.control.limits()[0])     # deg/s
 MM_TO_DEG = 360 / (3.14159 * WHEEL)                                       # wheel mm/s -> motor deg/s
@@ -65,9 +55,6 @@ if not MOVE_SPEED:                                # full motor speed: max deg/s 
     MOVE_SPEED = int(MOTOR_MAX / MM_TO_DEG)
 if not TURN_RATE:                                 # fastest turn: both wheels at full speed, opposite ways
     TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE))
-MOTOR_ACC = min(left.control.limits()[1], right.control.limits()[1])     # deg/s^2 the motors can do
-ROBOT_ACC = 0.8 * MOTOR_ACC / MM_TO_DEG / TURN_TO_MM                       # robot deg/s^2 the wheels can follow
-TURN_ACCEL, TURN_DECEL = min(TURN_ACCEL, ROBOT_ACC), min(TURN_DECEL, ROBOT_ACC)
 print("forward speed", MOVE_SPEED, "mm/s  turn rate", TURN_RATE, "deg/s")
 try:
     robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
@@ -98,12 +85,11 @@ def front_mm():
     return v[1]                                  # median of 3
 
 
-def side_mm(s, last=2000):
-    """side distance; a missing echo keeps the last value (a wall too close drops out -> no jerk to 2000)"""
+def side_mm(s):
     if s is None:
         return 2000
     d = s.distance()
-    return last if d <= 0 else min(d, 400)
+    return 2000 if d <= 0 else d
 
 
 def stop(ms=SETTLE_MS):
@@ -118,49 +104,26 @@ def wheels(speed, steer):
     at full speed both wheels are scaled down together, so the steering stays exact."""
     diff = steer * TURN_TO_MM
     l, r = (speed + diff) * MM_TO_DEG, (speed - diff) * MM_TO_DEG
-    m, top = max(abs(l), abs(r)), MOTOR_MAX * HEADROOM
-    if m > top:
-        l, r = l * top / m, r * top / m
+    m = max(abs(l), abs(r))
+    if m > MOTOR_MAX:
+        l, r = l * MOTOR_MAX / m, r * MOTOR_MAX / m
     left.run(l)
     right.run(r)
 
 
 def turn_to(target):
-    """one continuous gyro turn to an absolute heading: spins up to full rate, brakes on a curve, and holds the
-    wheels the moment the measured spin would stop right on the angle. No pauses; a miss is fixed on the fly."""
-    robot.stop()
-    clock = StopWatch()
-    rate, last, h_last, spin = 0, 0, hub.imu.heading(), 0
-    while clock.time() < 3000:
-        h = hub.imu.heading()
-        e = target - h
-        t = clock.time()
-        dt = max(1, t - last) / 1000
-        last = t
-        spin += 0.5 * ((h - h_last) / dt - spin)            # measured turning speed (deg/s)
-        h_last = h
-        toward = spin * e > 0
-        if abs(e) <= TURN_TOL or (toward and abs(e) <= spin * spin / (2 * ROBOT_ACC) + TURN_TOL):
-            left.hold()                                     # brake now: it coasts onto the angle
-            right.hold()
-            t0 = clock.time()
-            while clock.time() - t0 < 200:                  # until it stands still
-                h2 = hub.imu.heading()
-                wait(5)
-                if abs(hub.imu.heading() - h2) < 0.05:
-                    break
-            if abs(target - hub.imu.heading()) <= TURN_TOL * 2:
-                return
-            rate, spin, h_last, last = 0, 0, hub.imu.heading(), clock.time()   # missed: small fix
-            continue
-        lead = max(0, abs(e) - abs(spin) * TURN_LAG)       # angle left after the delay
-        want = min(TURN_RATE, max(MIN_TURN, (2 * TURN_DECEL * lead) ** 0.5))
-        want = want if e > 0 else -want
-        rate = max(rate - TURN_ACCEL * dt, min(rate + TURN_ACCEL * dt, want))
-        wheels(0, rate)
-        wait(1)
-    left.hold()
-    right.hold()
+    """fast gyro turn to an absolute heading, then the gyro fixes what is left"""
+    e = target - hub.imu.heading()
+    if abs(e) > TURN_TOL:
+        robot.turn(e)
+    for _ in range(4):                            # no waiting: robot.turn() already ends standing still
+        e = target - hub.imu.heading()
+        if abs(e) <= TURN_TOL:
+            break
+        robot.settings(turn_rate=FIX_RATE)
+        robot.turn(e)
+        robot.settings(turn_rate=TURN_RATE)
+    stop()
 
 
 def drive_to_wall(target):
@@ -183,8 +146,8 @@ def drive_to_wall(target):
                 return True
         else:
             hits = 0
-        ls += SIDE_SMOOTH * (side_mm(lsonar, ls) - ls)    # smoothed side distances (one bad echo does not jerk it)
-        rs += SIDE_SMOOTH * (side_mm(rsonar, rs) - rs)
+        ls += SIDE_SMOOTH * (side_mm(lsonar) - ls)    # smoothed side distances (one bad echo does not jerk it)
+        rs += SIDE_SMOOTH * (side_mm(rsonar) - rs)
         want = 0                                  # side wall too close: aim a few degrees away from it
         if ls < SIDE_MIN_MM:                      # left wall -> aim right
             want += AVOID * (SIDE_MIN_MM - ls)
@@ -195,14 +158,14 @@ def drive_to_wall(target):
         err = target + push - hub.imu.heading()   # + = pointing left of the line -> steer right
         t = clock.time()
         dt = max(1, t - last_t) / 1000
-        derr += 0.2 * ((err - last_err) / dt - derr)   # deg/s, filtered (only used if KD_STRAIGHT > 0)
+        derr += 0.3 * ((err - last_err) / dt - derr)   # deg/s, filtered: the faster loop stays jitter free
         last_err, last_t = err, t
         steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * derr))
         room = max(0, d - STOP_MM - BRAKE_LAG_MM)  # braking curve: full speed until the last moment
         speed = min(MOVE_SPEED, (APPROACH_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
         speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG    # eases off smoothly near a side wall
         wheels(speed, steer)
-        wait(5)
+        wait(2)
 
 
 def wait_release():
