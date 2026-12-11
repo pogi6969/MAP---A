@@ -23,11 +23,13 @@ CAMERA_PORT = Port.F          # HuskyLens: powered on only, not used. None = off
 CAMERA_POWER = 2              # hub cable pin 2 powers the camera (1 = pin 1)
 WHEEL, AXLE = 56, 112        # wheel diameter, wheel to wheel (mm)
 MOVE_SPEED = 0               # mm/s on the straights. 0 = the motors' maximum speed
-APPROACH_SPEED = 295         # mm/s just before the wall (100 rpm)
+APPROACH_SPEED = 350         # mm/s just before the wall
+MOTOR_ACCEL = 8000           # deg/s^2 motor acceleration on the straights (fast launch)
+BRAKE_ACCEL = 3000           # mm/s^2: brakes this hard for the wall (starts braking as late as possible)
+BRAKE_LAG_MM = 60            # extra braking room for the sensor delay
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
 TURN_ACCEL = 8000            # deg/s^2
-SLOW_MM = 450                # start slowing down this far from the wall
-STOP_MM = 90                 # stop and turn at this front distance (9 cm)
+STOP_MM = 70                 # stop and turn at this front distance (7 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 5.0            # deg/s of steering per degree off the heading
 KD_STRAIGHT = 0.08           # damping: steering against the turning speed (stops wobble)
@@ -39,13 +41,18 @@ MAX_AVOID_DEG = 8            # never angle more than this away from the straight
 AVOID_RATE = 0.4             # deg per loop: the avoid angle changes gently (no jerk)
 AVOID_SPEED = 0.7            # drive at this part of the speed while aiming away from a side wall
 TURN_TOL = 1.0               # deg: the turn is done within this of the target
-FIX_RATE = 150               # deg/s for the final gyro correction
-SETTLE_MS = 50               # stand still before and after a turn
+FIX_RATE = 200               # deg/s for the final gyro correction
+SETTLE_MS = 20               # stand still before and after a turn
 TURNS_PER_LAP = 4
 
 hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
+for m in (left, right):                           # faster launch on the straights
+    try:
+        m.control.limits(acceleration=MOTOR_ACCEL)
+    except Exception:
+        pass
 robot = DriveBase(left, right, WHEEL, AXLE)
 MOTOR_MAX = min(left.control.limits()[0], right.control.limits()[0])     # deg/s
 MM_TO_DEG = 360 / (3.14159 * WHEEL)                                       # wheel mm/s -> motor deg/s
@@ -116,7 +123,7 @@ def turn_to(target):
     if abs(e) > TURN_TOL:
         robot.turn(e)
     for _ in range(4):
-        wait(60)
+        wait(30)
         e = target - hub.imu.heading()
         if abs(e) <= TURN_TOL:
             break
@@ -161,13 +168,11 @@ def drive_to_wall(target):
         derr = (err - last_err) / dt              # deg/s: how fast the error changes
         last_err, last_t = err, t
         steer = max(-MAX_STEER, min(MAX_STEER, KP_STRAIGHT * err + KD_STRAIGHT * derr))
-        if d < SLOW_MM:                           # slow down towards the wall: exact stop distance
-            speed = APPROACH_SPEED + (MOVE_SPEED - APPROACH_SPEED) * max(0, d - STOP_MM) / (SLOW_MM - STOP_MM)
-        else:
-            speed = MOVE_SPEED
+        room = max(0, d - STOP_MM - BRAKE_LAG_MM)  # braking curve: full speed until the last moment
+        speed = min(MOVE_SPEED, (APPROACH_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
         speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG    # eases off smoothly near a side wall
         wheels(speed, steer)
-        wait(5)
+        wait(3)
 
 
 def wait_release():
