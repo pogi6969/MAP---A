@@ -28,7 +28,11 @@ APPROACH_SPEED = 320         # mm/s just before the wall
 BRAKE_ACCEL = 2500           # mm/s^2: full speed until the last moment, then brakes this hard for the wall
 BRAKE_LAG_MM = 60            # extra braking room for the sensor delay
 TURN_RATE = 0                # deg/s turning speed. 0 = as fast as the motors go
-TURN_ACCEL = 8000            # deg/s^2
+TURN_ACCEL = 8000            # deg/s^2 spin-up (capped to what the motors can do)
+TURN_DECEL = 3000            # deg/s^2 braking into the angle (capped to what the motors can do)
+MIN_TURN = 25                # deg/s at the very end of a turn: stops right on the angle
+TURN_LAG = 0.02              # s: brakes this much earlier for the gyro / motor delay
+MOTOR_ACCEL = 8000           # deg/s^2 motor acceleration limit (fast turns; also a quicker launch)
 STOP_MM = 70                 # stop and turn at this front distance (7 cm)
 STOP_HITS = 2                # readings in a row below STOP_MM before it turns (ignores noise)
 KP_STRAIGHT = 5.0            # deg/s of steering per degree off the heading
@@ -40,15 +44,19 @@ AVOID = 0.4                  # degrees of heading away from the wall per mm insi
 MAX_AVOID_DEG = 8            # never angle more than this away from the straight line
 AVOID_RATE = 0.4             # deg per loop: the avoid angle changes gently (no jerk)
 AVOID_SPEED = 0.7            # drive at this part of the speed while aiming away from a side wall
-TURN_TOL = 1.0               # deg: the turn is done within this of the target
-FIX_RATE = 200               # deg/s for the final gyro correction
-SETTLE_MS = 20               # stand still before and after a turn
+TURN_TOL = 0.5               # deg: the turn is done within this of the target
+SETTLE_MS = 0                # no pause before / after a turn
 TURNS_PER_LAP = 4
 HEADROOM = 0.95              # wheels never asked for more than 95% of the motor top speed: steering always works
 
 hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
+for m in (left, right):                           # let the motors speed up / brake hard enough for fast turns
+    try:
+        m.control.limits(acceleration=MOTOR_ACCEL)
+    except Exception:
+        pass
 robot = DriveBase(left, right, WHEEL, AXLE)
 MOTOR_MAX = min(left.control.limits()[0], right.control.limits()[0])     # deg/s
 MM_TO_DEG = 360 / (3.14159 * WHEEL)                                       # wheel mm/s -> motor deg/s
@@ -57,6 +65,9 @@ if not MOVE_SPEED:                                # full motor speed: max deg/s 
     MOVE_SPEED = int(MOTOR_MAX / MM_TO_DEG)
 if not TURN_RATE:                                 # fastest turn: both wheels at full speed, opposite ways
     TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE))
+MOTOR_ACC = min(left.control.limits()[1], right.control.limits()[1])     # deg/s^2 the motors can do
+ROBOT_ACC = 0.8 * MOTOR_ACC / MM_TO_DEG / TURN_TO_MM                       # robot deg/s^2 the wheels can follow
+TURN_ACCEL, TURN_DECEL = min(TURN_ACCEL, ROBOT_ACC), min(TURN_DECEL, ROBOT_ACC)
 print("forward speed", MOVE_SPEED, "mm/s  turn rate", TURN_RATE, "deg/s")
 try:
     robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
@@ -115,19 +126,41 @@ def wheels(speed, steer):
 
 
 def turn_to(target):
-    """fast gyro turn to an absolute heading, then the gyro fixes what is left"""
-    e = target - hub.imu.heading()
-    if abs(e) > TURN_TOL:
-        robot.turn(e)
-    for _ in range(4):
-        wait(30)
-        e = target - hub.imu.heading()
-        if abs(e) <= TURN_TOL:
-            break
-        robot.settings(turn_rate=FIX_RATE)
-        robot.turn(e)
-        robot.settings(turn_rate=TURN_RATE)
-    stop()
+    """one continuous gyro turn to an absolute heading: spins up to full rate, brakes on a curve, and holds the
+    wheels the moment the measured spin would stop right on the angle. No pauses; a miss is fixed on the fly."""
+    robot.stop()
+    clock = StopWatch()
+    rate, last, h_last, spin = 0, 0, hub.imu.heading(), 0
+    while clock.time() < 3000:
+        h = hub.imu.heading()
+        e = target - h
+        t = clock.time()
+        dt = max(1, t - last) / 1000
+        last = t
+        spin += 0.5 * ((h - h_last) / dt - spin)            # measured turning speed (deg/s)
+        h_last = h
+        toward = spin * e > 0
+        if abs(e) <= TURN_TOL or (toward and abs(e) <= spin * spin / (2 * ROBOT_ACC) + TURN_TOL):
+            left.hold()                                     # brake now: it coasts onto the angle
+            right.hold()
+            t0 = clock.time()
+            while clock.time() - t0 < 200:                  # until it stands still
+                h2 = hub.imu.heading()
+                wait(5)
+                if abs(hub.imu.heading() - h2) < 0.05:
+                    break
+            if abs(target - hub.imu.heading()) <= TURN_TOL * 2:
+                return
+            rate, spin, h_last, last = 0, 0, hub.imu.heading(), clock.time()   # missed: small fix
+            continue
+        lead = max(0, abs(e) - abs(spin) * TURN_LAG)       # angle left after the delay
+        want = min(TURN_RATE, max(MIN_TURN, (2 * TURN_DECEL * lead) ** 0.5))
+        want = want if e > 0 else -want
+        rate = max(rate - TURN_ACCEL * dt, min(rate + TURN_ACCEL * dt, want))
+        wheels(0, rate)
+        wait(1)
+    left.hold()
+    right.hold()
 
 
 def drive_to_wall(target):
