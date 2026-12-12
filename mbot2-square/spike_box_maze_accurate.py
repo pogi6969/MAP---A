@@ -1,6 +1,8 @@
 # SPIKE Prime (Pybricks) - BOX MAZE ACCURATE (fast + accurate version of spike_square_track.py)
 #   Extra accuracy: stays centred in the 20 cm corridor (left/right walls), gyro integral removes the slow pull of
-#   unequal wheels (exactly straight), arc start averaged over the front readings.
+#   unequal wheels (exactly straight), arc start averaged over the front readings, walls correct gyro drift.
+#   Faster straights: speed limit unlocked up to 1.5x, live top speed starts at 100% and is remembered between runs,
+#   no slowdown for centring (only when a wall is really too close).
 #   Faster arcs: bigger arc radius (shorter path), outer wheel at the live top speed, no braking before the arc
 #   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay).
 # Square track / box maze (20 x 20 cm corridors): drive straight on the gyro, and at each
@@ -66,7 +68,9 @@ KI_STRAIGHT = 1.5             # deg/s per deg*s: removes a constant pull (wheel 
 MAX_I = 20                    # deg/s the integral may add
 I_ZONE = 2.0                  # deg: only integrate when this close to the heading (not right after an arc)
 HEADROOM = 0.95               # wheels never asked for more than 95% of the motor top speed: steering always works
-SPEED_LIMIT = 1.2             # straights: unlock up to this x the motors' default top speed (if the hub allows it)
+SPEED_LIMIT = 1.5             # straights: unlock up to this x the motors' default top speed (if the hub allows it)
+TRIM_RATE = 0.3               # 1/s: walls slowly correct gyro drift (heading trim) = straight along the walls every lap
+MAX_TRIM = 6                  # deg
 CRUISE_MS = 200               # ms at full speed before the straight top speed is measured (skips the speed-up)
 #   Straights: they start at HEADROOM and the top speed is raised LIVE to the fastest speed the motors really hold
 #   (measured), never more: a maxed-out motor can't steer = jitter. Arcs keep HEADROOM (unchanged).
@@ -116,7 +120,7 @@ if CAMERA_PORT and UARTDevice:                    # HuskyLens on: power only, no
     except Exception as e:
         print("HuskyLens power:", e)
 for m in (left, right):                           # higher top speed for the straights only
-    for f in (SPEED_LIMIT, 1.1, 1.05):
+    for f in (SPEED_LIMIT, 1.3, 1.2, 1.1, 1.05):
         try:
             m.control.limits(speed=int(MOTOR_MAX * f))
             break
@@ -215,6 +219,9 @@ def arc_params(top_deg):
     return v, rate, end
 
 
+TOP_MEM = [MOTOR_MAX]                             # learned straight top speed, kept between runs
+
+
 def run_square():
     """one continuous drive: straight -> arc -> straight -> arc ... the motors never stop at a corner"""
     gyro_ready()
@@ -224,21 +231,21 @@ def run_square():
     arc_v, arc_rate, arc_end = arc_params(ARC_TOP)
     half, i_term, tick = None, 0, StopWatch()      # half = side reading when centred (learned live)
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
-    lap, cruise, top = StopWatch(), StopWatch(), ARC_TOP
+    lap, cruise, top, trim = StopWatch(), StopWatch(), TOP_MEM[0], 0
     while Button.RIGHT not in hub.buttons.pressed():
         h = hub.imu.heading()
         if arcing:                                # ---- blended right turn ----
             s = odo() - s0
-            if target + 90 - h <= arc_end or s > ARC_LEN * 1.6:
+            if target + trim + 90 - h <= arc_end or s > ARC_LEN * 1.6:
                 target += 90                      # arc done: straight on the new heading, no stop
                 turns += 1
                 arcing = False
                 ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
                 if turns % TURNS_PER_LAP == 0:
-                    print("lap", turns // TURNS_PER_LAP, "time", lap.time() / 1000, "s  err", round(target - h, 1))
+                    print("lap", turns // TURNS_PER_LAP, "time", lap.time() / 1000, "s  err", round(target + trim - h, 1))
                     lap.reset()
                 continue
-            ref = target + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
+            ref = target + trim + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
             wheels(arc_v, arc_rate + clamp(KP_ARC * (ref - h), MAX_STEER), top)
             cruise.reset()
             tick.reset()
@@ -250,7 +257,7 @@ def run_square():
                 stop()
                 target += 90
                 turns += 1
-                turn_to(target)
+                turn_to(target + trim)
                 robot.stop()
                 cruise.reset()
                 ls, rs, push, hits = side_mm(lsonar), side_mm(rsonar), 0, 0
@@ -277,24 +284,27 @@ def run_square():
             elif half is not None and rw:
                 off = rs - half
             want = CENTER_GAIN * off              # stay centred
+            near = 0
             if ls < SIDE_MIN_MM:                  # side wall too close: aim a few degrees away from it
-                want += AVOID * (SIDE_MIN_MM - ls)
+                near += AVOID * (SIDE_MIN_MM - ls)
             if rs < SIDE_MIN_MM:
-                want -= AVOID * (SIDE_MIN_MM - rs)
-            want = clamp(want, MAX_AVOID_DEG)
+                near -= AVOID * (SIDE_MIN_MM - rs)
+            want = clamp(want + near, MAX_AVOID_DEG)
             push += clamp(want - push, AVOID_RATE)
-            e = target + push - h
+            e = target + trim + push - h
             dt = min(tick.time(), 50) / 1000
             tick.reset()
             if abs(e) < I_ZONE:                   # slow integral: no constant angle left over
                 i_term = clamp(i_term + KI_STRAIGHT * e * dt, MAX_I)
+            if lw and rw:                         # both walls: a steady centring push = gyro drift -> trim it out
+                trim = clamp(trim + TRIM_RATE * clamp(CENTER_GAIN * off, MAX_AVOID_DEG) * dt, MAX_TRIM)
             steer = clamp(KP_STRAIGHT * e + i_term, MAX_STEER)
             if PRE_BRAKE:                         # brake to the arc speed just in time
                 room = max(0, d - ARC_START_MM - BRAKE_LAG_MM)
                 speed = min(FAST_SPEED, (arc_params(top)[0] ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
             else:                                 # full speed into the arc (the arc slows only the inner wheel)
                 speed = FAST_SPEED
-            speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG
+            speed *= 1 - (1 - AVOID_SPEED) * min(1, abs(near) / MAX_AVOID_DEG)   # slow only if a wall is too close
             capped, cmd = wheels(speed, steer, top)
             if not capped:
                 cruise.reset()
@@ -303,7 +313,8 @@ def run_square():
                 if got < cmd - 30:                # motor maxed out -> a bit lower (keeps the steering clean)
                     top = max(ARC_TOP * 0.85, top - 4)
                 elif got > cmd - 12:              # it keeps up -> a bit faster
-                    top = min(STRAIGHT_MAX, top + 1)
+                    top = min(STRAIGHT_MAX, top + 2)
+                TOP_MEM[0] = top
         wait(1)
     stop(50)
     hub.light.on(Color.BLUE)
