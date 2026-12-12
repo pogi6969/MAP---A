@@ -2,7 +2,8 @@
 #   Extra accuracy: stays centred in the 20 cm corridor (left/right walls), gyro integral removes the slow pull of
 #   unequal wheels (exactly straight), arc start averaged over the front readings, walls correct gyro drift.
 #   Faster straights: speed limit unlocked up to 1.5x, live top speed starts at 100% and is remembered between runs,
-#   no slowdown for centring (only when a wall is really too close), BOOST = full battery power on the straights.
+#   no slowdown for centring (only when a wall is really too close), BOOST = full battery power on the straights
+#   from 40 ms after each arc right up to the next arc.
 #   Faster arcs: bigger arc radius (shorter path), outer wheel at the live top speed, no braking before the arc
 #   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay), quick wheels,
 #   ARC_BOOST = outer wheel at full power, inner wheel slaved to it for the exact radius, exit from the real turn rate.
@@ -74,7 +75,9 @@ BOOST = True                  # straights: past the motor speed limit = full bat
                               #   are kept equal by their measured speeds + the gyro. False = speed-limited only
 ARC_BOOST = True              # arcs: outer wheel full battery power, inner wheel holds the exact radius (faster arc)
 BOOST_FROM = 90               # % power the boost starts at, rising to 100 % in 0.15 s (smooth, no jerk)
-BOOST_END_MM = 120            # back to normal speed control this far before the arc zone (arc stays exact)
+BOOST_END_MM = 0              # boost right up to the arc (the arc boost takes over seamlessly)
+BOOST_AFTER_MS = 40           # boost starts this soon after the heading has settled (after an arc)
+BOOST_RAMP_MS = 60            # ms from BOOST_FROM to 100 % power
 BAL_P = 0.1                   # % power per deg/s the wheels differ from what the gyro wants
 BAL_I = 2.0                   # % power per deg/s*s: learns the motor difference (kept between straights)
 TRIM_RATE = 0.3               # 1/s: walls slowly correct gyro drift (heading trim) = straight along the walls every lap
@@ -237,7 +240,8 @@ def boost_drive(steer, dt, power):
     want = 2 * steer * TURN_TO_MM * MM_TO_DEG     # deg/s left faster than right
     BAL[0] += 0.3 * ((left.speed() - right.speed()) - BAL[0])
     err = want - BAL[0]
-    BAL[1] = clamp(BAL[1] + BAL_I * err * dt, 25)
+    if abs(err) < 60:                             # no wind-up while the wheels change speed
+        BAL[1] = clamp(BAL[1] + BAL_I * err * dt, 25)
     u = clamp(BAL_P * err + BAL[1], 40)
     left.dc(power if u >= 0 else power + u)
     right.dc(power - u if u >= 0 else power)
@@ -253,7 +257,7 @@ def run_square():
     half, i_term, tick = None, 0, StopWatch()      # half = side reading when centred (learned live)
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
     lap, cruise, top, trim = StopWatch(), StopWatch(), TOP_MEM[0], 0
-    boosting, boost_t, vo = False, StopWatch(), MOTOR_MAX
+    boosting, boost_t, vo, settle = False, StopWatch(), MOTOR_MAX, StopWatch()
     while Button.RIGHT not in hub.buttons.pressed():
         h = hub.imu.heading()
         if arcing:                                # ---- blended right turn ----
@@ -280,6 +284,7 @@ def run_square():
             else:
                 wheels(arc_v, arc_rate + corr, top)
             cruise.reset()
+            settle.reset()
             tick.reset()
             wait(1)
             continue
@@ -338,12 +343,14 @@ def run_square():
             else:                                 # full speed into the arc (the arc slows only the inner wheel)
                 speed = FAST_SPEED
             speed *= 1 - (1 - AVOID_SPEED) * min(1, abs(near) / MAX_AVOID_DEG)   # slow only if a wall is too close
-            if (BOOST and near == 0 and hits == 0 and cruise.time() > CRUISE_MS
-                    and d > ARC_START_MM + LOOK_MM + BOOST_END_MM):
+            if abs(e) > 2:
+                settle.reset()
+            if (BOOST and abs(near) < 1 and d > ARC_START_MM + BOOST_END_MM
+                    and (boosting or (near == 0 and settle.time() > BOOST_AFTER_MS))):
                 if not boosting:                  # cruising: full battery power
                     boosting = True
                     boost_t.reset()
-                boost_drive(steer, dt, min(100, BOOST_FROM + boost_t.time() * (100 - BOOST_FROM) / 150))
+                boost_drive(steer, dt, min(100, BOOST_FROM + boost_t.time() * (100 - BOOST_FROM) / BOOST_RAMP_MS))
                 wait(1)
                 continue
             boosting = False
