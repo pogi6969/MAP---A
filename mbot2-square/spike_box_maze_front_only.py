@@ -22,7 +22,12 @@ MOVE_SPEED = 0                # mm/s on the straights. 0 = the motors' maximum s
 BRAKE_ACCEL = 15000           # mm/s^2 (only with PRE_BRAKE = True)
 BRAKE_LAG_MM = 20             # extra braking room for the sensor delay (only with PRE_BRAKE = True)
 STOP_MM = 90                  # front reading at the corner point (centre of the crossing corridors)
-ARC_R = CELL / 2 + 30         # arc radius (mm): bigger = faster corner, passes nearer the inside corner. CELL / 2 = safest
+ROBOT_WIDTH = 136             # mm, widest part of the robot (measure it: outside of wheel to outside of wheel)
+CORNER_CLEAR = 15             # mm the robot keeps from the inside corner in the arc
+ARC_R = 0                     # arc radius (mm). 0 = MAX: the biggest arc that still clears the inside corner by
+                              #   CORNER_CLEAR (bigger arc = shorter path + faster outer wheel = fastest corner)
+if not ARC_R:                 # robot side passes the inside corner at 45 deg: (R - W/2) - 1.414 (R - CELL/2) = clear
+    ARC_R = max(CELL / 2, (1.41421 * CELL / 2 - ROBOT_WIDTH / 2 - CORNER_CLEAR) / 0.41421)
 ENTRY_EARLY_MM = 5            # arc starts this much early: the wheels need a moment to reach the arc speeds
 ARC_START_MM = STOP_MM + ARC_R + ENTRY_EARLY_MM   # front reading where the arc starts (move it if the arc ends off centre)
 LOOK_MM = 60                  # front readings this far before the arc start plan the exact start point
@@ -100,7 +105,7 @@ for m in (left, right):                           # higher top speed for the str
 STRAIGHT_MAX = max(MOTOR_MAX, min(left.control.limits()[0], right.control.limits()[0]))  # deg/s
 FAST_SPEED = STRAIGHT_MAX / MM_TO_DEG             # mm/s asked for on the straights (capped live by the real top)
 ARC_TOP = MOTOR_MAX * HEADROOM
-print("straight top up to", int(FAST_SPEED), "mm/s  arc radius", ARC_R, "mm")
+print("straight top up to", int(FAST_SPEED), "mm/s  arc radius", int(ARC_R), "mm")
 
 
 def front_mm():
