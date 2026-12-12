@@ -47,12 +47,16 @@ SIDE_MIN_MM = 60              # side wall closer than 6 cm -> aim away
 AVOID = 0.4                   # degrees of heading away from the wall per mm inside SIDE_MIN_MM
 MAX_AVOID_DEG = 5             # never angle more than this away from the straight line
 AVOID_RATE = 0.2              # 0.4 deg per loop: the avoid angle changes gently (no jerk)
-AVOID_SPEED = 0.7             # drive at this part of the speed while aiming away from a side wall
+AVOID_SPEED = 0.9             # 0.7 drive at this part of the speed while aiming away from a side wall
 TURN_TOL = 1.0                # deg: point turn done within this of the target
 FIX_RATE = 200                # deg/s for the point turn's final gyro correction
 SETTLE_MS = 2                # stand still before and after a point turn
 TURNS_PER_LAP = 4
 HEADROOM = 0.95               # wheels never asked for more than 95% of the motor top speed: steering always works
+SPEED_LIMIT = 1.2             # straights: unlock up to this x the motors' default top speed (if the hub allows it)
+CRUISE_MS = 200               # ms at full speed before the straight top speed is measured (skips the speed-up)
+#   Straights: they start at HEADROOM and the top speed is raised LIVE to the fastest speed the motors really hold
+#   (measured), never more: a maxed-out motor can't steer = jitter. Arcs keep HEADROOM (unchanged).
 
 hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
@@ -97,6 +101,17 @@ if CAMERA_PORT and UARTDevice:                    # HuskyLens on: power only, no
         camera = UARTDevice(CAMERA_PORT, 9600, power_pin=CAMERA_POWER)
     except Exception as e:
         print("HuskyLens power:", e)
+for m in (left, right):                           # higher top speed for the straights only
+    for f in (SPEED_LIMIT, 1.1, 1.05):
+        try:
+            m.control.limits(speed=int(MOTOR_MAX * f))
+            break
+        except Exception:
+            pass
+STRAIGHT_MAX = max(MOTOR_MAX, min(left.control.limits()[0], right.control.limits()[0]))  # deg/s
+FAST_SPEED = STRAIGHT_MAX / MM_TO_DEG             # mm/s asked for on the straights (capped live by the real top)
+ARC_TOP = MOTOR_MAX * HEADROOM                    # arcs: same as before
+print("straight top up to", int(FAST_SPEED), "mm/s")
 lsonar = UltrasonicSensor(LEFT_SONAR) if LEFT_SONAR else None
 rsonar = UltrasonicSensor(RIGHT_SONAR) if RIGHT_SONAR else None
 
@@ -126,16 +141,18 @@ def stop(ms=SETTLE_MS):
     wait(ms)
 
 
-def wheels(speed, steer):
+def wheels(speed, steer, top=ARC_TOP):
     """speed mm/s forward, steer deg/s (+ = right). At full speed both wheels are scaled down together,
-    so the steering is never cut off on one side."""
+    so the steering is never cut off on one side. Returns (capped at top, average wheel deg/s asked)."""
     diff = steer * TURN_TO_MM
     l, r = (speed + diff) * MM_TO_DEG, (speed - diff) * MM_TO_DEG
-    m, top = max(abs(l), abs(r)), MOTOR_MAX * HEADROOM
-    if m > top:
+    m = max(abs(l), abs(r))
+    capped = m > top
+    if capped:
         l, r = l * top / m, r * top / m
     left.run(l)
     right.run(r)
+    return capped, (l + r) / 2
 
 
 def clamp(v, lim):
@@ -183,7 +200,7 @@ def run_square():
     robot.stop()                                  # the wheels are driven directly
     target, turns, hits, arcing, s0, s_hit = 0, 0, 0, False, 0, 0
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
-    lap = StopWatch()
+    lap, cruise, top = StopWatch(), StopWatch(), ARC_TOP
     while Button.RIGHT not in hub.buttons.pressed():
         h = hub.imu.heading()
         if arcing:                                # ---- blended right turn ----
@@ -198,8 +215,10 @@ def run_square():
                     lap.reset()
                 continue
             ref = target + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
-            speed = ARC_SPEED
-            steer = ARC_RATE + clamp(KP_ARC * (ref - h), MAX_STEER)
+            wheels(ARC_SPEED, ARC_RATE + clamp(KP_ARC * (ref - h), MAX_STEER))
+            cruise.reset()
+            wait(1)
+            continue
         else:                                     # ---- straight on the gyro ----
             d = front_mm()
             if d <= EMERGENCY_MM:                 # wall suddenly too close: safe stop and point turn
@@ -208,6 +227,7 @@ def run_square():
                 turns += 1
                 turn_to(target)
                 robot.stop()
+                cruise.reset()
                 ls, rs, push, hits = side_mm(lsonar), side_mm(rsonar), 0, 0
                 continue
             if d <= ARC_START_MM:
@@ -230,9 +250,17 @@ def run_square():
             push += clamp(want - push, AVOID_RATE)
             steer = clamp(KP_STRAIGHT * (target + push - h), MAX_STEER)
             room = max(0, d - ARC_START_MM - BRAKE_LAG_MM)  # brake to the arc speed just in time
-            speed = min(MOVE_SPEED, (ARC_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
+            speed = min(FAST_SPEED, (ARC_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
             speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG
-        wheels(speed, steer)
+            capped, cmd = wheels(speed, steer, top)
+            if not capped:
+                cruise.reset()
+            elif cruise.time() > CRUISE_MS:       # steady at full speed: find the fastest speed the motors hold
+                got = (left.speed() + right.speed()) / 2
+                if got < cmd - 30:                # motor maxed out -> a bit lower (keeps the steering clean)
+                    top = max(ARC_TOP * 0.85, top - 4)
+                elif got > cmd - 12:              # it keeps up -> a bit faster
+                    top = min(STRAIGHT_MAX, top + 1)
         wait(1)
     stop(50)
     hub.light.on(Color.BLUE)
