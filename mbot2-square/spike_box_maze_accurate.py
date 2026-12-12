@@ -1,6 +1,8 @@
 # SPIKE Prime (Pybricks) - BOX MAZE ACCURATE (fast + accurate version of spike_square_track.py)
 #   Extra accuracy: stays centred in the 20 cm corridor (left/right walls), gyro integral removes the slow pull of
 #   unequal wheels (exactly straight), arc start averaged over the front readings.
+#   Faster arcs: bigger arc radius (shorter path), outer wheel at the live top speed, no braking before the arc
+#   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay).
 # Square track / box maze (20 x 20 cm corridors): drive straight on the gyro, and at each
 #   corner turn RIGHT in one smooth arc WITHOUT stopping (the turn is blended into the drive), repeat forever.
 #   The front ultrasonic starts the arc, the gyro steers the arc to the exact next heading (90, 180, 270, 360 ...),
@@ -31,8 +33,11 @@ MOVE_SPEED = 0                # mm/s on the straights. 0 = the motors' maximum s
 BRAKE_ACCEL = 15000            # mm/s^2: full speed until the last moment, then brakes to the arc speed
 BRAKE_LAG_MM = 20             # 60 extra braking room for the sensor delay
 STOP_MM = 90                 # front reading where your old stop-and-turn happened (the corner point)
-ARC_R = CELL / 2              # arc radius (mm) of the blended turn: half the corridor = stays centred
-ARC_START_MM = STOP_MM + ARC_R    # front reading where the arc starts (move it if the arc ends off centre)
+ARC_R = CELL / 2 + 20         # arc radius (mm): bigger = faster corner, passes nearer the inside corner. CELL / 2 = safest
+ENTRY_EARLY_MM = 6            # arc starts this much early: the wheels need a moment to reach the arc speeds
+ARC_START_MM = STOP_MM + ARC_R + ENTRY_EARLY_MM   # front reading where the arc starts (move it if the arc ends off centre)
+LOOK_MM = 60                  # front readings this far before the arc start plan the exact start point
+PRE_BRAKE = False             # False = no braking before the arc: inner wheel slows, outer keeps full speed (fastest)
 ARC_SPEED = 0                 # mm/s through the arc. 0 = fastest the outer wheel allows
 KP_ARC = 6.0                  # deg/s of steering per degree behind / ahead of the arc
 ARC_END_TOL = 0               # deg: the arc hands over to the straight this close to the new heading. 0 = auto
@@ -83,6 +88,7 @@ TURN_TO_MM = 3.14159 * AXLE / 360                                         # robo
 ARC_LEN = 3.14159 * ARC_R / 2                                             # mm driven through a 90 deg arc
 if not MOVE_SPEED:                                # full motor speed: max deg/s of the motor -> mm/s of the wheel
     MOVE_SPEED = int(MOTOR_MAX / MM_TO_DEG)
+ARC_AUTO, END_AUTO = not ARC_SPEED, not ARC_END_TOL
 if not ARC_SPEED:                                 # outer wheel of the arc at the top speed
     ARC_SPEED = int(HEADROOM * MOVE_SPEED / (1 + AXLE / 2 / ARC_R))
 ACC_MM = min(left.control.limits()[1], right.control.limits()[1]) / MM_TO_DEG   # wheel accel mm/s^2
@@ -201,12 +207,21 @@ def gyro_ready():
     hub.imu.reset_heading(0)
 
 
+def arc_params(top_deg):
+    """arc speed (outer wheel at the live top speed), turning rate, and where the arc hands over (no overshoot)"""
+    v = top_deg / MM_TO_DEG / (1 + AXLE / 2 / ARC_R) if ARC_AUTO else ARC_SPEED
+    rate = v / ARC_R * 57.2958
+    end = rate ** 2 / (2 * ACC_MM / TURN_TO_MM) + rate * MOTOR_LAG_S if END_AUTO else ARC_END_TOL
+    return v, rate, end
+
+
 def run_square():
     """one continuous drive: straight -> arc -> straight -> arc ... the motors never stop at a corner"""
     gyro_ready()
     hub.light.on(Color.GREEN)
     robot.stop()                                  # the wheels are driven directly
     target, turns, hits, arcing, s0, s_sum = 0, 0, 0, False, 0, 0
+    arc_v, arc_rate, arc_end = arc_params(ARC_TOP)
     half, i_term, tick = None, 0, StopWatch()      # half = side reading when centred (learned live)
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
     lap, cruise, top = StopWatch(), StopWatch(), ARC_TOP
@@ -214,7 +229,7 @@ def run_square():
         h = hub.imu.heading()
         if arcing:                                # ---- blended right turn ----
             s = odo() - s0
-            if target + 90 - h <= ARC_END_TOL or s > ARC_LEN * 1.6:
+            if target + 90 - h <= arc_end or s > ARC_LEN * 1.6:
                 target += 90                      # arc done: straight on the new heading, no stop
                 turns += 1
                 arcing = False
@@ -224,7 +239,7 @@ def run_square():
                     lap.reset()
                 continue
             ref = target + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
-            wheels(ARC_SPEED, ARC_RATE + clamp(KP_ARC * (ref - h), MAX_STEER))
+            wheels(arc_v, arc_rate + clamp(KP_ARC * (ref - h), MAX_STEER), top)
             cruise.reset()
             tick.reset()
             wait(1)
@@ -240,13 +255,15 @@ def run_square():
                 cruise.reset()
                 ls, rs, push, hits = side_mm(lsonar), side_mm(rsonar), 0, 0
                 continue
-            if d <= ARC_START_MM:                 # where the arc should start, averaged over the readings
-                s_sum += odo() + d - ARC_START_MM
+            pos = odo()
+            if d <= ARC_START_MM + LOOK_MM:       # where the arc must start (odometry), averaged over the readings
+                s_sum += pos + d - ARC_START_MM
                 hits += 1
-            else:
-                hits, s_sum = 0, 0
-            if hits >= STOP_HITS:                 # corner confirmed: arc from that exact point, no late start
+            elif hits < STOP_HITS:
+                hits, s_sum = 0, 0                # noise: forget
+            if hits >= STOP_HITS and pos >= s_sum / hits:   # exactly at that point: arc, still at full speed
                 arcing, s0, hits, s_sum = True, s_sum / hits, 0, 0
+                arc_v, arc_rate, arc_end = arc_params(top)
                 continue
             ls += SIDE_SMOOTH * (side_mm(lsonar, ls) - ls)
             rs += SIDE_SMOOTH * (side_mm(rsonar, rs) - rs)
@@ -272,8 +289,11 @@ def run_square():
             if abs(e) < I_ZONE:                   # slow integral: no constant angle left over
                 i_term = clamp(i_term + KI_STRAIGHT * e * dt, MAX_I)
             steer = clamp(KP_STRAIGHT * e + i_term, MAX_STEER)
-            room = max(0, d - ARC_START_MM - BRAKE_LAG_MM)  # brake to the arc speed just in time
-            speed = min(FAST_SPEED, (ARC_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
+            if PRE_BRAKE:                         # brake to the arc speed just in time
+                room = max(0, d - ARC_START_MM - BRAKE_LAG_MM)
+                speed = min(FAST_SPEED, (arc_params(top)[0] ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
+            else:                                 # full speed into the arc (the arc slows only the inner wheel)
+                speed = FAST_SPEED
             speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG
             capped, cmd = wheels(speed, steer, top)
             if not capped:
