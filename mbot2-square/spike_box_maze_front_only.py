@@ -6,7 +6,8 @@
 #   Fast: speed limit unlocked, live top speed, BOOST = full battery power on the straights, ARC_BOOST = outer wheel
 #   at full power with the inner wheel slaved to it for the exact radius, arc starts at the exact odometry point.
 #   No jitter: ONE gyro controller drives the two wheels directly, no noisy derivative, steering headroom.
-#   LEFT button = start     RIGHT button = stop (while running) / turn test (while idle)
+#   LEFT button = start (instant: the gyro is calibrated at power-up, full power from the first moment)
+#   RIGHT button = stop (while running) / turn test (while idle)
 from pybricks.hubs import PrimeHub
 from pybricks.pupdevices import Motor, UltrasonicSensor
 from pybricks.parameters import Port, Direction, Button, Color
@@ -161,8 +162,8 @@ def turn_to(target):
 
 def wait_release():
     while hub.buttons.pressed():
-        wait(20)
-    wait(100)
+        wait(5)
+    wait(30)
 
 
 def gyro_ready():
@@ -174,6 +175,17 @@ def gyro_ready():
     except AttributeError:
         wait(1000)
     wait(300)
+    hub.imu.reset_heading(0)
+
+
+def quick_start():
+    """the gyro was calibrated before the button press: start at once (heading = 0 now)"""
+    t = StopWatch()
+    try:
+        while not hub.imu.ready() and t.time() < 3000:
+            wait(5)
+    except AttributeError:
+        pass
     hub.imu.reset_heading(0)
 
 
@@ -203,7 +215,7 @@ def boost_drive(steer, dt, power):
 
 def run_square():
     """one continuous drive: straight -> arc -> straight -> arc ... the motors never stop at a corner"""
-    gyro_ready()
+    quick_start()                                 # no calibration wait: the robot goes the moment you let go
     hub.light.on(Color.GREEN)
     robot.stop()                                  # the wheels are driven directly
     target, turns, hits, arcing, s0, s_sum = 0, 0, 0, False, 0, 0
@@ -301,12 +313,13 @@ def run_square():
 
 
 def turn_test():
-    gyro_ready()
+    quick_start()
     turn_to(90)
     print("90 ->", round(hub.imu.heading(), 1))
     hub.light.on(Color.BLUE)
 
 
+gyro_ready()                                      # calibrate the gyro now (keep still), not after the button
 hub.light.on(Color.BLUE)
 print("LEFT: run   RIGHT: turn test")
 while True:
