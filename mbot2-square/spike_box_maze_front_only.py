@@ -17,7 +17,7 @@ from pybricks.tools import wait, StopWatch
 # ---------------- settings ----------------
 LEFT_MOTOR, RIGHT_MOTOR = Port.E, Port.B
 FRONT_SONAR = Port.C          # the only sensor
-WHEEL, AXLE = 62.4, 112       # wheel diameter, wheel to wheel (mm)
+WHEEL, AXLE = 62.4, 95       # wheel diameter, wheel to wheel (mm)
 CELL = 200                    # maze corridor width (mm): 20 x 20 cm
 MOVE_SPEED = 0                # mm/s on the straights. 0 = the motors' maximum speed
 BRAKE_ACCEL = 15000           # mm/s^2 (only with PRE_BRAKE = True)
@@ -37,7 +37,7 @@ ARC_SPEED = 0                 # mm/s through the arc. 0 = fastest the outer whee
 KP_ARC = 6.0                  # deg/s of steering per degree behind / ahead of the arc
 ARC_END_TOL = 0               # deg: the arc hands over to the straight this close to the new heading. 0 = auto
 MOTOR_ACCEL = 20000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time
-MOTOR_LAG_S = 0.025           # s the motors need to follow a new speed (sets the auto ARC_END_TOL)
+MOTOR_LAG_S = 0.02            # s the motors need to follow a new speed (sets the auto ARC_END_TOL; tuned for AXLE 95)
 EMERGENCY_MM = 45             # front closer than this = safe stop and point turn
 TURN_RATE = 0                 # deg/s point turn (only for the emergency turn / turn test). 0 = max
 TURN_ACCEL = 8000             # deg/s^2
