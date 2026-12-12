@@ -25,29 +25,32 @@ CAMERA_POWER = 2              # hub cable pin 2 powers the camera (1 = pin 1)
 WHEEL, AXLE = 62.4, 112       # wheel diameter, wheel to wheel (mm)
 CELL = 200                    # maze corridor width (mm): 20 x 20 cm
 MOVE_SPEED = 0                # mm/s on the straights. 0 = the motors' maximum speed
-BRAKE_ACCEL = 2500            # mm/s^2: full speed until the last moment, then brakes to the arc speed
-BRAKE_LAG_MM = 60             # extra braking room for the sensor delay
-STOP_MM = 110                 # front reading where your old stop-and-turn happened (the corner point)
+BRAKE_ACCEL = 15000            # mm/s^2: full speed until the last moment, then brakes to the arc speed
+BRAKE_LAG_MM = 20             # 60 extra braking room for the sensor delay
+STOP_MM = 90                 # front reading where your old stop-and-turn happened (the corner point)
 ARC_R = CELL / 2              # arc radius (mm) of the blended turn: half the corridor = stays centred
 ARC_START_MM = STOP_MM + ARC_R    # front reading where the arc starts (move it if the arc ends off centre)
 ARC_SPEED = 0                 # mm/s through the arc. 0 = fastest the outer wheel allows
 KP_ARC = 6.0                  # deg/s of steering per degree behind / ahead of the arc
-ARC_END_TOL = 3.0             # deg: the arc hands over to the straight this close to the new heading
+ARC_END_TOL = 0               # deg: the arc hands over to the straight this close to the new heading. 0 = auto
+                              #   (exactly where the wheels can stop the turning on the new heading: no overshoot)
+MOTOR_ACCEL = 10000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time (default is slow)
+MOTOR_LAG_S = 0.025           # s the motors need to follow a new speed (sets the auto ARC_END_TOL)
 EMERGENCY_MM = 45             # front closer than this = safe stop and point turn
 TURN_RATE = 0                 # deg/s point turn (only for the emergency turn / turn test). 0 = max
-TURN_ACCEL = 8000             # deg/s^2
+TURN_ACCEL = 8000             #8000 deg/s^2
 STOP_HITS = 2                 # readings in a row below ARC_START_MM before the arc starts (ignores noise)
 KP_STRAIGHT = 5.0             # deg/s of steering per degree off the heading
-MAX_STEER = 80                # deg/s of correction (on top of the arc's own turning)
-SIDE_SMOOTH = 0.4             # 0..1 side sensor smoothing
+MAX_STEER = 80                #80 deg/s of correction (on top of the arc's own turning)
+SIDE_SMOOTH = 0.3             # 0..1 side sensor smoothing
 SIDE_MIN_MM = 60              # side wall closer than 6 cm -> aim away
 AVOID = 0.4                   # degrees of heading away from the wall per mm inside SIDE_MIN_MM
-MAX_AVOID_DEG = 8             # never angle more than this away from the straight line
-AVOID_RATE = 0.4              # deg per loop: the avoid angle changes gently (no jerk)
+MAX_AVOID_DEG = 5             # never angle more than this away from the straight line
+AVOID_RATE = 0.2              # 0.4 deg per loop: the avoid angle changes gently (no jerk)
 AVOID_SPEED = 0.7             # drive at this part of the speed while aiming away from a side wall
 TURN_TOL = 1.0                # deg: point turn done within this of the target
 FIX_RATE = 200                # deg/s for the point turn's final gyro correction
-SETTLE_MS = 20                # stand still before and after a point turn
+SETTLE_MS = 2                # stand still before and after a point turn
 TURNS_PER_LAP = 4
 HEADROOM = 0.95               # wheels never asked for more than 95% of the motor top speed: steering always works
 
@@ -55,6 +58,13 @@ hub = PrimeHub()
 left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
 robot = DriveBase(left, right, WHEEL, AXLE)
+for m in (left, right):                           # quick wheel response for the blended arc
+    for a in (MOTOR_ACCEL, 8000, 5000):
+        try:
+            m.control.limits(acceleration=a)
+            break
+        except Exception:
+            pass
 MOTOR_MAX = min(left.control.limits()[0], right.control.limits()[0])     # deg/s
 MM_TO_DEG = 360 / (3.14159 * WHEEL)                                       # wheel mm/s -> motor deg/s
 TURN_TO_MM = 3.14159 * AXLE / 360                                         # robot deg/s -> wheel mm/s difference
@@ -63,9 +73,14 @@ if not MOVE_SPEED:                                # full motor speed: max deg/s 
     MOVE_SPEED = int(MOTOR_MAX / MM_TO_DEG)
 if not ARC_SPEED:                                 # outer wheel of the arc at the top speed
     ARC_SPEED = int(HEADROOM * MOVE_SPEED / (1 + AXLE / 2 / ARC_R))
+ACC_MM = min(left.control.limits()[1], right.control.limits()[1]) / MM_TO_DEG   # wheel accel mm/s^2
+BRAKE_ACCEL = min(BRAKE_ACCEL, 0.9 * ACC_MM)      # never plan to brake harder than the wheels can: arc speed on time
+ARC_RATE = ARC_SPEED / ARC_R * 57.2958            # deg/s the robot turns in the arc
+if not ARC_END_TOL:                               # turning stops exactly on the new heading
+    ARC_END_TOL = ARC_RATE ** 2 / (2 * ACC_MM / TURN_TO_MM) + ARC_RATE * MOTOR_LAG_S
 if not TURN_RATE:
     TURN_RATE = int(MOVE_SPEED * 360 / (3.14159 * AXLE))
-print("straight", MOVE_SPEED, "mm/s  arc", ARC_SPEED, "mm/s  radius", ARC_R, "mm")
+print("straight", MOVE_SPEED, "mm/s  arc", ARC_SPEED, "mm/s  radius", ARC_R, "mm  exit", round(ARC_END_TOL, 1), "deg")
 try:
     robot.settings(straight_speed=MOVE_SPEED, turn_rate=TURN_RATE, turn_acceleration=TURN_ACCEL)
 except ValueError:
@@ -166,7 +181,7 @@ def run_square():
     gyro_ready()
     hub.light.on(Color.GREEN)
     robot.stop()                                  # the wheels are driven directly
-    target, turns, hits, arcing, s0 = 0, 0, 0, False, 0
+    target, turns, hits, arcing, s0, s_hit = 0, 0, 0, False, 0, 0
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
     lap = StopWatch()
     while Button.RIGHT not in hub.buttons.pressed():
@@ -184,7 +199,7 @@ def run_square():
                 continue
             ref = target + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
             speed = ARC_SPEED
-            steer = speed / ARC_R * 57.2958 + clamp(KP_ARC * (ref - h), MAX_STEER)
+            steer = ARC_RATE + clamp(KP_ARC * (ref - h), MAX_STEER)
         else:                                     # ---- straight on the gyro ----
             d = front_mm()
             if d <= EMERGENCY_MM:                 # wall suddenly too close: safe stop and point turn
@@ -195,9 +210,14 @@ def run_square():
                 robot.stop()
                 ls, rs, push, hits = side_mm(lsonar), side_mm(rsonar), 0, 0
                 continue
-            hits = hits + 1 if d <= ARC_START_MM else 0
-            if hits >= STOP_HITS:                 # corner: start the arc right now, still moving
-                arcing, s0, hits = True, odo(), 0
+            if d <= ARC_START_MM:
+                if hits == 0:                     # where the arc should have started (by the first reading)
+                    s_hit = odo() + d - ARC_START_MM
+                hits += 1
+            else:
+                hits = 0
+            if hits >= STOP_HITS:                 # corner confirmed: arc from the first reading's point, no late start
+                arcing, s0, hits = True, s_hit, 0
                 continue
             ls += SIDE_SMOOTH * (side_mm(lsonar, ls) - ls)
             rs += SIDE_SMOOTH * (side_mm(rsonar, rs) - rs)
@@ -213,7 +233,7 @@ def run_square():
             speed = min(MOVE_SPEED, (ARC_SPEED ** 2 + 2 * BRAKE_ACCEL * room) ** 0.5)
             speed *= 1 - (1 - AVOID_SPEED) * abs(push) / MAX_AVOID_DEG
         wheels(speed, steer)
-        wait(3)
+        wait(1)
     stop(50)
     hub.light.on(Color.BLUE)
     wait_release()
