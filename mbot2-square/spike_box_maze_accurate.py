@@ -286,6 +286,7 @@ def run_square():
             cruise.reset()
             settle.reset()
             tick.reset()
+            boosting = False
             wait(1)
             continue
         else:                                     # ---- straight on the gyro ----
