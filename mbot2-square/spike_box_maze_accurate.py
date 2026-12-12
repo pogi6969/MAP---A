@@ -4,7 +4,8 @@
 #   Faster straights: speed limit unlocked up to 1.5x, live top speed starts at 100% and is remembered between runs,
 #   no slowdown for centring (only when a wall is really too close), BOOST = full battery power on the straights.
 #   Faster arcs: bigger arc radius (shorter path), outer wheel at the live top speed, no braking before the arc
-#   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay), quick wheels.
+#   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay), quick wheels,
+#   ARC_BOOST = outer wheel at full power, inner wheel slaved to it for the exact radius, exit from the real turn rate.
 # Square track / box maze (20 x 20 cm corridors): drive straight on the gyro, and at each
 #   corner turn RIGHT in one smooth arc WITHOUT stopping (the turn is blended into the drive), repeat forever.
 #   The front ultrasonic starts the arc, the gyro steers the arc to the exact next heading (90, 180, 270, 360 ...),
@@ -71,6 +72,7 @@ HEADROOM = 0.95               # wheels never asked for more than 95% of the moto
 SPEED_LIMIT = 1.5             # straights: unlock up to this x the motors' default top speed (if the hub allows it)
 BOOST = True                  # straights: past the motor speed limit = full battery power once cruising; the wheels
                               #   are kept equal by their measured speeds + the gyro. False = speed-limited only
+ARC_BOOST = True              # arcs: outer wheel full battery power, inner wheel holds the exact radius (faster arc)
 BOOST_FROM = 90               # % power the boost starts at, rising to 100 % in 0.15 s (smooth, no jerk)
 BOOST_END_MM = 120            # back to normal speed control this far before the arc zone (arc stays exact)
 BAL_P = 0.1                   # % power per deg/s the wheels differ from what the gyro wants
@@ -95,6 +97,7 @@ for m in (left, right):                           # quick wheel response for the
 MOTOR_MAX = min(left.control.limits()[0], right.control.limits()[0])     # deg/s
 MM_TO_DEG = 360 / (3.14159 * WHEEL)                                       # wheel mm/s -> motor deg/s
 TURN_TO_MM = 3.14159 * AXLE / 360                                         # robot deg/s -> wheel mm/s difference
+ARC_RATIO = (2 * ARC_R - AXLE) / (2 * ARC_R + AXLE)                     # inner / outer wheel speed on the arc
 ARC_LEN = 3.14159 * ARC_R / 2                                             # mm driven through a 90 deg arc
 if not MOVE_SPEED:                                # full motor speed: max deg/s of the motor -> mm/s of the wheel
     MOVE_SPEED = int(MOTOR_MAX / MM_TO_DEG)
@@ -250,11 +253,15 @@ def run_square():
     half, i_term, tick = None, 0, StopWatch()      # half = side reading when centred (learned live)
     ls, rs, push = side_mm(lsonar), side_mm(rsonar), 0
     lap, cruise, top, trim = StopWatch(), StopWatch(), TOP_MEM[0], 0
-    boosting, boost_t = False, StopWatch()
+    boosting, boost_t, vo = False, StopWatch(), MOTOR_MAX
     while Button.RIGHT not in hub.buttons.pressed():
         h = hub.imu.heading()
         if arcing:                                # ---- blended right turn ----
             s = odo() - s0
+            vl, vr = left.speed(), right.speed()
+            if ARC_BOOST and END_AUTO:            # hand over from the REAL turning rate (no overshoot at any speed)
+                w = max(0, (vl - vr) / MM_TO_DEG / AXLE * 57.2958)
+                arc_end = w * w / (2 * ACC_MM / TURN_TO_MM) + w * MOTOR_LAG_S
             if target + trim + 90 - h <= arc_end or s > ARC_LEN * 1.6:
                 target += 90                      # arc done: straight on the new heading, no stop
                 turns += 1
@@ -265,7 +272,13 @@ def run_square():
                     lap.reset()
                 continue
             ref = target + trim + min(90, 90 * s / ARC_LEN)       # where the heading should be along the arc
-            wheels(arc_v, arc_rate + clamp(KP_ARC * (ref - h), MAX_STEER), top)
+            corr = clamp(KP_ARC * (ref - h), MAX_STEER)
+            if ARC_BOOST:                         # outer (left) wheel full power, inner wheel = exact radius + gyro
+                vo += 0.3 * (vl - vo)
+                left.dc(100)
+                right.run(vo * ARC_RATIO - 2 * corr * TURN_TO_MM * MM_TO_DEG)
+            else:
+                wheels(arc_v, arc_rate + corr, top)
             cruise.reset()
             tick.reset()
             wait(1)
@@ -290,6 +303,7 @@ def run_square():
             if hits >= STOP_HITS and pos >= s_sum / hits:   # exactly at that point: arc, still at full speed
                 arcing, s0, hits, s_sum = True, s_sum / hits, 0, 0
                 arc_v, arc_rate, arc_end = arc_params(top)
+                vo = left.speed()
                 continue
             ls += SIDE_SMOOTH * (side_mm(lsonar, ls) - ls)
             rs += SIDE_SMOOTH * (side_mm(rsonar, rs) - rs)
