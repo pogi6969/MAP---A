@@ -30,7 +30,7 @@ PRE_BRAKE = False             # False = no braking before the arc: inner wheel s
 ARC_SPEED = 0                 # mm/s through the arc. 0 = fastest the outer wheel allows
 KP_ARC = 6.0                  # deg/s of steering per degree behind / ahead of the arc
 ARC_END_TOL = 0               # deg: the arc hands over to the straight this close to the new heading. 0 = auto
-MOTOR_ACCEL = 15000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time
+MOTOR_ACCEL = 20000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time
 MOTOR_LAG_S = 0.025           # s the motors need to follow a new speed (sets the auto ARC_END_TOL)
 EMERGENCY_MM = 45             # front closer than this = safe stop and point turn
 TURN_RATE = 0                 # deg/s point turn (only for the emergency turn / turn test). 0 = max
@@ -50,9 +50,9 @@ SPEED_LIMIT = 1.5             # straights: unlock up to this x the motors' defau
 CRUISE_MS = 120               # ms at full speed before the straight top speed is measured
 BOOST = True                  # straights: full battery power, wheels kept equal by their measured speeds + the gyro
 ARC_BOOST = True              # arcs: outer wheel full battery power, inner wheel holds the exact radius
-BOOST_FROM = 90               # % power the boost starts at
-BOOST_RAMP_MS = 60            # ms from BOOST_FROM to 100 % power
-BOOST_AFTER_MS = 40           # boost starts this soon after the heading has settled (after an arc)
+BOOST_FROM = 95               # % power the boost starts at
+BOOST_RAMP_MS = 40            # ms from BOOST_FROM to 100 % power
+BOOST_AFTER_MS = 15           # boost starts this soon after the heading has settled (after an arc)
 BOOST_END_MM = 0              # boost right up to the arc (the arc boost takes over seamlessly)
 BAL_P = 0.1                   # % power per deg/s the wheels differ from what the gyro wants
 BAL_I = 2.0                   # % power per deg/s*s: learns the motor difference (kept between straights)
@@ -62,7 +62,7 @@ left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
 robot = DriveBase(left, right, WHEEL, AXLE)
 for m in (left, right):                           # quick wheel response for the blended arc
-    for a in (MOTOR_ACCEL, 10000, 8000, 5000):
+    for a in (MOTOR_ACCEL, 15000, 10000, 8000, 5000):
         try:
             m.control.limits(acceleration=a)
             break
