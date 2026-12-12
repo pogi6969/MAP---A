@@ -4,7 +4,7 @@
 #   Faster straights: speed limit unlocked up to 1.5x, live top speed starts at 100% and is remembered between runs,
 #   no slowdown for centring (only when a wall is really too close).
 #   Faster arcs: bigger arc radius (shorter path), outer wheel at the live top speed, no braking before the arc
-#   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay).
+#   (only the inner wheel slows), arc starts at the exact odometry point (no sensor delay), quick wheels.
 # Square track / box maze (20 x 20 cm corridors): drive straight on the gyro, and at each
 #   corner turn RIGHT in one smooth arc WITHOUT stopping (the turn is blended into the drive), repeat forever.
 #   The front ultrasonic starts the arc, the gyro steers the arc to the exact next heading (90, 180, 270, 360 ...),
@@ -35,8 +35,8 @@ MOVE_SPEED = 0                # mm/s on the straights. 0 = the motors' maximum s
 BRAKE_ACCEL = 15000            # mm/s^2: full speed until the last moment, then brakes to the arc speed
 BRAKE_LAG_MM = 20             # 60 extra braking room for the sensor delay
 STOP_MM = 90                 # front reading where your old stop-and-turn happened (the corner point)
-ARC_R = CELL / 2 + 20         # arc radius (mm): bigger = faster corner, passes nearer the inside corner. CELL / 2 = safest
-ENTRY_EARLY_MM = 6            # arc starts this much early: the wheels need a moment to reach the arc speeds
+ARC_R = CELL / 2 + 30         # arc radius (mm): bigger = faster corner, passes nearer the inside corner. CELL / 2 = safest
+ENTRY_EARLY_MM = 5            # arc starts this much early: the wheels need a moment to reach the arc speeds
 ARC_START_MM = STOP_MM + ARC_R + ENTRY_EARLY_MM   # front reading where the arc starts (move it if the arc ends off centre)
 LOOK_MM = 60                  # front readings this far before the arc start plan the exact start point
 PRE_BRAKE = False             # False = no braking before the arc: inner wheel slows, outer keeps full speed (fastest)
@@ -44,7 +44,7 @@ ARC_SPEED = 0                 # mm/s through the arc. 0 = fastest the outer whee
 KP_ARC = 6.0                  # deg/s of steering per degree behind / ahead of the arc
 ARC_END_TOL = 0               # deg: the arc hands over to the straight this close to the new heading. 0 = auto
                               #   (exactly where the wheels can stop the turning on the new heading: no overshoot)
-MOTOR_ACCEL = 10000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time (default is slow)
+MOTOR_ACCEL = 15000           # deg/s^2 wheel acceleration: fast = the arc starts and ends on time (default is slow)
 MOTOR_LAG_S = 0.025           # s the motors need to follow a new speed (sets the auto ARC_END_TOL)
 EMERGENCY_MM = 45             # front closer than this = safe stop and point turn
 TURN_RATE = 0                 # deg/s point turn (only for the emergency turn / turn test). 0 = max
@@ -71,7 +71,7 @@ HEADROOM = 0.95               # wheels never asked for more than 95% of the moto
 SPEED_LIMIT = 1.5             # straights: unlock up to this x the motors' default top speed (if the hub allows it)
 TRIM_RATE = 0.3               # 1/s: walls slowly correct gyro drift (heading trim) = straight along the walls every lap
 MAX_TRIM = 6                  # deg
-CRUISE_MS = 200               # ms at full speed before the straight top speed is measured (skips the speed-up)
+CRUISE_MS = 120               # ms at full speed before the straight top speed is measured (skips the speed-up)
 #   Straights: they start at HEADROOM and the top speed is raised LIVE to the fastest speed the motors really hold
 #   (measured), never more: a maxed-out motor can't steer = jitter. Arcs keep HEADROOM (unchanged).
 
@@ -80,7 +80,7 @@ left = Motor(LEFT_MOTOR, Direction.COUNTERCLOCKWISE)
 right = Motor(RIGHT_MOTOR)
 robot = DriveBase(left, right, WHEEL, AXLE)
 for m in (left, right):                           # quick wheel response for the blended arc
-    for a in (MOTOR_ACCEL, 8000, 5000):
+    for a in (MOTOR_ACCEL, 10000, 8000, 5000):
         try:
             m.control.limits(acceleration=a)
             break
